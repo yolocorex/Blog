@@ -38,6 +38,7 @@ import SidebarDrawer from '@/components/SidebarDrawer';
 import api from '@/api';
 import type { ViewArticleDetailResult } from '@/types/app/common';
 import { useAppSelector } from '@/store/hooks';
+import { useArticleViewReport } from '@/hooks/useArticleViewReport';
 import { Utils } from '@/utils';
 
 const { TextArea } = Input;
@@ -65,7 +66,6 @@ interface TocItem {
 const tagColor = ['green', 'cyan', 'purple'];
 
 const ArticleDetail = () => {
-  console.log('ArticleDetail 渲染');
   const { userId } = useAppSelector((state) => state.userInfo);
   const flatToc = useRef<TocItem[]>([]);
   const commentRef = useRef<HTMLTextAreaElement>(null);
@@ -97,6 +97,9 @@ const ArticleDetail = () => {
       }
     });
   }, [userId, articleId]);
+
+  // 文章阅读量上报（详情加载完成且 id 与当前路由一致才计数）
+  useArticleViewReport(articleId as string, String(articleDatail?.id) === articleId);
 
   // 构建目录树
   useEffect(() => {
@@ -350,9 +353,7 @@ const ArticleDetail = () => {
   const sendComment = async () => {
     const finalComment = commentContent.trim();
     if (finalComment) {
-      if (userId) {
-        console.log('发送评论');
-      } else {
+      if (!userId) {
         document.getElementById('auth-button')?.click();
       }
     }
