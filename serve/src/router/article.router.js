@@ -28,6 +28,7 @@ const {
   createArticleFromContent,
   toggleArticleFavorite,
   uploadImage,
+  reportView,
 } = require('../controller/article.controller.js');
 
 const router = new Router({ prefix: '/article' });
@@ -87,6 +88,9 @@ router.post('/favorites', auth, joiValidate(toggleArticleFavoriteSchema), toggle
 
 // 获取文章详情
 router.get('/:id', findById);
+
+// 文章阅读量上报（匿名可调，前端负责会话内去重）
+router.post('/:id/view', reportView);
 
 // 文章编辑
 router.put(

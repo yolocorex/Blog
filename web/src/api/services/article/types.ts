@@ -27,6 +27,12 @@ export interface ViewArticleDetail {
   Response: ViewArticleDetailResult;
 }
 
+export interface ViewReport {
+  Request: {
+    articleId: string; // 文章 id（路径参数，无请求体）
+  };
+}
+
 export interface ToggleArticleFavorite {
   Request: {
     articleIds: number[];

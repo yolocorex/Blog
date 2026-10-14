@@ -4,6 +4,7 @@ import type {
   UploadArticle,
   GetArticleList,
   ViewArticleDetail,
+  ViewReport,
   ToggleArticleFavorite,
   GetArticles,
   PublishArticle,
@@ -39,6 +40,13 @@ export const viewArticleDetail = (data: ViewArticleDetail['Request']) =>
   http.get<ViewArticleDetail['Response']>({
     url: `/article/${data.articleId}`,
     params: data.userId ? { userId: data.userId } : {}
+  });
+
+// 文章阅读量上报（autoCancelRequests 关闭，防止路由切换 abort 杀掉在途上报）
+export const reportArticleView = (data: ViewReport['Request']) =>
+  http.post({
+    url: `/article/${data.articleId}/view`,
+    customizeOpt: { autoCancelRequests: false }
   });
 
 // 文章收藏或取消收藏单个和批量操作

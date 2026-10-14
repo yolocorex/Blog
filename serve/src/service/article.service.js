@@ -395,15 +395,14 @@ class ArticleService {
   }
 
   /**
-   * @description: 更新文章浏览量
+   * @description: 文章阅读量上报（literal 生成 view_count = view_count + 1，SQL 层原子自增，避免并发读改写丢计数）
    * @param {*} id 文章id
-   * @param {*} viewCount 文章浏览量
-   * @return {*}
+   * @return {*} 影响行数大于 0 返回 true，文章不存在返回 false
    */
-  async updateArticleViewCount({ id, viewCount }) {
+  async reportArticleView(id) {
     const res = await Article.update(
       {
-        viewCount: ++viewCount, // 浏览量加一
+        viewCount: Sequelize.literal('`view_count` + 1'),
       },
       {
         where: { id },

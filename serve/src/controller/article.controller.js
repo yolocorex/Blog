@@ -19,7 +19,7 @@ const {
 const {
   findArticle,
   findOneArticle,
-  updateArticleViewCount,
+  reportArticleView,
   findComment,
   removeComment,
   removeArticle,
@@ -200,11 +200,6 @@ class ArticleController {
       const res = await findOneArticle(id, userId);
       if (!res) throw new Error();
 
-      // 更新文章浏览量
-      if (await !updateArticleViewCount({ id, viewCount: res.viewCount })) {
-        throw new Error();
-      }
-
       // 重新构建评论树结构
       // const comments = transformComments(res.comments);
 
@@ -215,6 +210,28 @@ class ArticleController {
         message: '获取文章详情成功',
       };
     } catch (err) {
+      ctx.app.emit('error', articleFindError, ctx);
+    }
+  }
+
+  /**
+   * @description: 文章阅读量上报
+   * @param {*} ctx 上下文对象
+   * @return {*}
+   */
+  async reportView(ctx) {
+    const { id } = ctx.params;
+    try {
+      const res = await reportArticleView(id);
+      if (!res) throw new Error();
+
+      ctx.body = {
+        code: '200',
+        data: null,
+        message: '阅读量上报成功',
+      };
+    } catch (err) {
+      // 复用文章查询错误：上报失败主要为文章不存在
       ctx.app.emit('error', articleFindError, ctx);
     }
   }
