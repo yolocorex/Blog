@@ -1,18 +1,18 @@
 .image-wrapper {
-  display: flex;
   position: relative;
-  overflow: hidden;
+  display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
 }
 
 .skeleton {
-  display: block;
   position: absolute;
+  inset: 0;
   z-index: 1;
+  display: block;
   width: 100% !important;
   height: 100% !important;
-  inset: 0;
 }
 
 /* stylelint-disable selector-pseudo-class-no-unknown */

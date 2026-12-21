@@ -10,27 +10,25 @@ type ArticleCategoryNavProps = {
 const CategoryNav: React.FC<ArticleCategoryNavProps> = ({ direction = 'vertical' }) => {
   const location = useLocation();
   const { categoryRoutes } = useAppSelector((state) => state.navigation);
-  console.log('分类导航栏渲染');
 
   return (
-    <>
-      <div
-        className={direction === 'vertical' ? 'vertical-category-nav' : 'horizontal-category-nav'}
-      >
-        {categoryRoutes.map((route: RouteItem) => {
-          return (
-            <Link
-              to={route.path}
-              className={location.pathname === '/' + route.path ? 'active-category' : ''}
-              key={route.name}
-            >
-              {direction === 'vertical' && <i className={`iconfont ${route.meta.icon}`} />}
-              <span>{route.meta.title}</span>
-            </Link>
-          );
-        })}
-      </div>
-    </>
+    <div className={direction === 'vertical' ? 'vertical-category-nav' : 'horizontal-category-nav'}>
+      {categoryRoutes.map((route: RouteItem) => {
+        const target = '/' + route.path.replace(/^\/+/, '');
+        return (
+          <Link
+            to={target}
+            className={location.pathname === target ? 'active-category' : ''}
+            key={route.name}
+          >
+            {direction === 'vertical' && route.meta.icon && (
+              <i className={`iconfont ${route.meta.icon}`} />
+            )}
+            <span>{route.meta.title}</span>
+          </Link>
+        );
+      })}
+    </div>
   );
 };
 

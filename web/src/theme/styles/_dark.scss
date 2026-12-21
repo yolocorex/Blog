@@ -1,0 +1,135 @@
+/*
+ * @Description: 「深海墨韵 · Deep Ink」护眼深色设计令牌 + 4 套个性主色预设
+ */
+
+html[data-theme='dark'] {
+  /* ======================== 默认个性主色：墨韵松青（深色高光） ======================== */
+  --yolo-accent: #2dd4bf;
+  --yolo-accent-hover: #5eead4;
+  --yolo-accent-soft: rgb(45 212 191 / 18%);
+  --yolo-accent-ring: rgb(45 212 191 / 32%);
+  --yolo-danger: #fb7185;
+
+  /* ======================== 深海墨韵表面与语义令牌 ======================== */
+  --yolo-bg: #0d1117;
+  --yolo-bg-ambient:
+    radial-gradient(circle at 14% 0%, rgb(45 212 191 / 9%), transparent 40%),
+    radial-gradient(circle at 86% 10%, rgb(99 102 241 / 7%), transparent 36%);
+  --yolo-sidebar-bg: #131920;
+  --yolo-card-bg: #161b22;
+  --yolo-card-bg-hover: #1d242e;
+  --yolo-elevated-bg: #21262d;
+  --yolo-text: #eef3f0;
+  --yolo-text-secondary: #9aa8a3;
+  --yolo-border-color: rgb(240 246 252 / 10%);
+  --yolo-border-strong: rgb(240 246 252 / 16%);
+  --yolo-glass-bg: rgb(19 25 32 / 82%);
+  --yolo-glass-border: rgb(240 246 252 / 11%);
+  --yolo-card-shadow: 0 2px 14px rgb(0 0 0 / 42%), 0 0 0 1px rgb(240 246 252 / 6%);
+  --yolo-tab-active-shadow: 0 2px 8px rgb(0 0 0 / 38%), 0 0 0 1px rgb(240 246 252 / 12%);
+  --yolo-tab-close-bg: rgb(240 246 252 / 15%);
+  --yolo-tab-close-color: #eef3f0;
+  --yolo-radius-sm: 8px;
+  --yolo-radius-md: 11px;
+  --yolo-radius-lg: 16px;
+  --yolo-radius-xl: 20px;
+
+  /* ======================== 导航与布局组件令牌（联动 --yolo-accent） ======================== */
+  --yolo-header-shadow: 0 1px 0 rgb(240 246 252 / 9%);
+  --yolo-header-btn-text: #e6edf3;
+  --yolo-header-btn-bg: rgb(139 148 158 / 18%);
+  --yolo-header-btn-border: transparent;
+  --yolo-header-btn-border-hover: var(--yolo-accent-ring);
+  --yolo-notify-icon: rgb(230 237 243 / 64%);
+  --yolo-has-unread-icon: #eef3f0;
+  --yolo-main-header-shadow: rgb(240 246 252 / 8%);
+  --yolo-main-header-text: #9aa8a3;
+  --yolo-main-header-text-select: var(--yolo-accent);
+  --yolo-sidebar-nav-text: #dce4e0;
+  --yolo-sidebar-nav-bg: rgb(240 246 252 / 7%);
+  --yolo-category-text: var(--yolo-accent);
+  --yolo-category-bg-click: var(--yolo-accent-soft);
+  --yolo-sort-text: #9aa8a3;
+  --yolo-sort-text-click: var(--yolo-accent);
+  --yolo-drawer-bg: #161b22;
+  --yolo-profile-sidebar-bg: #1b222c;
+
+  /* ======================== 表单、下拉与按钮组件令牌 ======================== */
+  --yolo-select-bg: #21262d;
+  --yolo-select-border: rgb(240 246 252 / 13%);
+  --yolo-select-text: #eef3f0;
+  --yolo-select-placeholder: #7d8a85;
+  --yolo-select-border-hover: var(--yolo-accent);
+  --yolo-select-item-bg-hover: #2d343e;
+  --yolo-select-selected-bg: var(--yolo-accent-soft);
+  --yolo-select-selected-text: #fff;
+  --yolo-dropdown-bg: rgb(33 38 45 / 95%);
+  --yolo-dropdown-border: rgb(240 246 252 / 12%);
+  --yolo-dropdown-driver: rgb(240 246 252 / 10%);
+  --yolo-dropdown-text: #eef3f0;
+  --yolo-dropdown-text-disabled: rgb(230 237 243 / 30%);
+  --yolo-dropdown-bg-hover: #2d343e;
+  --yolo-dropdown-bg-active: var(--yolo-accent-soft);
+  --yolo-btn-text-hover: var(--yolo-accent);
+  --yolo-btn-bg-hover: rgb(240 246 252 / 8%);
+  --yolo-btn-border: rgb(240 246 252 / 14%);
+  --yolo-btn-border-hover: var(--yolo-accent);
+  --yolo-skeleton-bg: #21262d;
+
+  /* ======================== 博客阅读、作者卡片与评论组件令牌 ======================== */
+  --yolo-signature-text: #9aa8a3;
+  --yolo-social-bg: rgb(240 246 252 / 8%);
+  --yolo-github-icon-text: #eef3f0;
+  --yolo-gitee-icon-text: #fb7185;
+  --yolo-hot-item-bg-hover: rgb(240 246 252 / 6%);
+  --yolo-article-box-shadow: 0 4px 18px rgb(0 0 0 / 34%), 0 0 0 1px rgb(240 246 252 / 6%);
+  --yolo-md-body-text: #e2e8e5;
+  --yolo-md-img-filter: brightness(0.94);
+  --yolo-md-hr-border: rgb(240 246 252 / 12%);
+  --yolo-md-code-bg: var(--yolo-accent-soft);
+  --yolo-md-ol-li-border-before: #9aa8a3;
+  --yolo-md-blockquote-border-left: var(--yolo-accent);
+  --yolo-md-blockquote-text: #c9d5d0;
+  --yolo-md-blockquote-bg: var(--yolo-accent-soft);
+  --yolo-md-mark-bg: rgb(251 191 36 / 26%);
+  --yolo-md-th-bg: #21262d;
+  --yolo-comment-input-border: rgb(240 246 252 / 14%);
+  --yolo-comment-input-shadow: var(--yolo-accent-ring);
+  --yolo-comment-input-tip: #7d8a85;
+  --yolo-article-suspended-color: #dce4e0;
+  --yolo-article-suspended-box-shadow:
+    0 8px 24px rgb(0 0 0 / 48%), 0 0 0 1px rgb(240 246 252 / 10%);
+
+  color-scheme: dark;
+}
+
+/* 个性主色覆写（深色模式） */
+html[data-theme='dark'][data-accent='amber'] {
+  --yolo-accent: #fbbf24;
+  --yolo-accent-hover: #fcd34d;
+  --yolo-accent-soft: rgb(251 191 36 / 18%);
+  --yolo-accent-ring: rgb(251 191 36 / 32%);
+  --yolo-bg-ambient:
+    radial-gradient(circle at 14% 0%, rgb(251 191 36 / 9%), transparent 40%),
+    radial-gradient(circle at 86% 10%, rgb(45 212 191 / 6%), transparent 36%);
+}
+
+html[data-theme='dark'][data-accent='iris'] {
+  --yolo-accent: #818cf8;
+  --yolo-accent-hover: #a5b4fc;
+  --yolo-accent-soft: rgb(129 140 248 / 20%);
+  --yolo-accent-ring: rgb(129 140 248 / 34%);
+  --yolo-bg-ambient:
+    radial-gradient(circle at 14% 0%, rgb(129 140 248 / 11%), transparent 40%),
+    radial-gradient(circle at 86% 10%, rgb(244 114 182 / 7%), transparent 36%);
+}
+
+html[data-theme='dark'][data-accent='ocean'] {
+  --yolo-accent: #0a84ff;
+  --yolo-accent-hover: #409cff;
+  --yolo-accent-soft: rgb(10 132 255 / 20%);
+  --yolo-accent-ring: rgb(10 132 255 / 32%);
+  --yolo-bg-ambient:
+    radial-gradient(circle at 14% 0%, rgb(10 132 255 / 9%), transparent 40%),
+    radial-gradient(circle at 86% 10%, rgb(45 212 191 / 6%), transparent 36%);
+}

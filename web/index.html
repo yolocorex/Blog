@@ -1,15 +1,55 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <link rel="shortcut icon" href="/favicon.ico" />
-    <link rel="preload"
-      href="https://cdn.jsdelivr.net/gh/LemonSeven-07/cdn/fonts/LXGWWenKai-Regular.woff2"
-      as="font"
-      type="font/woff2"
-      crossorigin="anonymous">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>yolo's blog</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>弗弥社区 - 技术创作与交流平台</title>
+    <style>
+      html[data-theme='light'] {
+        background-color: #f6f7f4;
+        color: #1a201e;
+      }
+      html[data-theme='dark'] {
+        background-color: #0d1117;
+        color: #eef3f0;
+      }
+    </style>
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('theme_config');
+          var parsed = raw ? JSON.parse(raw) : null;
+          var mode =
+            parsed &&
+            (parsed.mode === 'light' || parsed.mode === 'dark' || parsed.mode === 'system')
+              ? parsed.mode
+              : parsed && typeof parsed.isDark === 'boolean'
+                ? parsed.isDark
+                  ? 'dark'
+                  : 'light'
+                : 'system';
+          var accent =
+            parsed &&
+            (parsed.accent === 'pine' ||
+              parsed.accent === 'amber' ||
+              parsed.accent === 'iris' ||
+              parsed.accent === 'ocean')
+              ? parsed.accent
+              : 'pine';
+          var prefersDark =
+            window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var resolved = mode === 'system' ? (prefersDark ? 'dark' : 'light') : mode;
+          document.documentElement.dataset.theme = resolved;
+          document.documentElement.dataset.accent = accent;
+          document.documentElement.style.colorScheme = resolved;
+        } catch (e) {
+          document.documentElement.dataset.theme = 'light';
+          document.documentElement.dataset.accent = 'pine';
+          document.documentElement.style.colorScheme = 'light';
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

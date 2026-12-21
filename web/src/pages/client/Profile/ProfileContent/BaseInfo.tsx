@@ -1,81 +1,156 @@
 /*
- * @Author: yolo
- * @Date: 2025-12-28 03:27:00
- * @LastEditors: yolo
- * @LastEditTime: 2026-05-01 16:30:32
- * @FilePath: /Blog/web/src/pages/client/Profile/ProfileContent/BaseInfo.tsx
- * @Description: 个人信息修改tab页
+ * @Description: 个人中心基本信息设置（双列栅格布局：用户名、绑定邮箱、个性签名与 GitHub / Gitee 主页）
  */
 
-import { useRef, useState } from 'react';
-import { Button, message } from 'antd';
+import { useEffect } from 'react';
+import { Button, Form, Input, Space, message } from 'antd';
+import { GithubOutlined, MailOutlined, UserOutlined } from '@ant-design/icons';
+import GiteeIcon from '@/components/Icons/GiteeIcon';
 import { useAppSelector } from '@/store/hooks';
-import BaseForm from '@/components/DynamicForm/BaseForm';
-import type { BaseFormItem, DynamicFormRef } from '@/components/DynamicForm/types';
-import type { userProfileFormValues, BaseInfoProps } from '../types';
+import type { BaseInfoProps, userProfileFormValues } from '../types';
+import styles from '../index.module.scss';
+
+const HTTP_URL_REGEX = /^https?:\/\/.+/i;
 
 const BaseInfo = ({ handleSubmit }: BaseInfoProps) => {
-  const userProfileFormRef = useRef<DynamicFormRef<userProfileFormValues>>(null); // 个人信息修改表单dom节点
-  const { username } = useAppSelector((state) => state.userInfo); // 用户信息
+  const [form] = Form.useForm<userProfileFormValues>();
+  const { username, email, bio, githubUrl, giteeUrl } = useAppSelector((state) => state.userInfo);
 
-  const [userProfileFormItems, setUserProfileFormItems] = useState<BaseFormItem[]>([
-    {
-      label: '用户名',
-      name: 'username',
-      type: 'input',
-      required: true,
-      pattern: /^[\u4e00-\u9fa5a-zA-Z0-9-_]{4,16}$/,
-      tip: '用户名由中文、字母、横杠和下划线组成，长度4-16位',
-      value: username
+  useEffect(() => {
+    form.setFieldsValue({
+      username: username || '',
+      bio: bio || '',
+      githubUrl: githubUrl || '',
+      giteeUrl: giteeUrl || ''
+    });
+  }, [form, username, bio, githubUrl, giteeUrl]);
+
+  const handleFinish = async (values: userProfileFormValues) => {
+    const nextUsername = (values.username || '').trim();
+    const nextBio = (values.bio || '').trim();
+    const nextGithub = (values.githubUrl || '').trim();
+    const nextGitee = (values.giteeUrl || '').trim();
+
+    if (
+      nextUsername === (username || '') &&
+      nextBio === (bio || '') &&
+      nextGithub === (githubUrl || '') &&
+      nextGitee === (giteeUrl || '')
+    ) {
+      message.warning('无修改项');
+      return;
     }
-  ]); // 个人信息修改表单项
 
-  /**
-   * @description: 保存个人信息修改
-   * @param {userProfileFormValues} values
-   * @return {*}
-   */
-  const save = async (values: userProfileFormValues) => {
-    if (values.username.trim() === username) {
-      return message.warning('无修改项！！！');
-    }
-    await handleSubmit({ ...values, username: values.username.trim() });
-
-    setUserProfileFormItems([
-      {
-        label: '用户名',
-        name: 'username',
-        type: 'input',
-        required: true,
-        value: values.username.trim()
-      }
-    ]);
+    await handleSubmit({
+      username: nextUsername,
+      bio: nextBio,
+      githubUrl: nextGithub,
+      giteeUrl: nextGitee
+    });
   };
 
-  /**
-   * @description: 重置个人信息表单项和个人头像
-   * @return {*}
-   */
-  const reset = () => {
-    userProfileFormRef.current?.resetForm();
+  const handleReset = () => {
+    form.setFieldsValue({
+      username: username || '',
+      bio: bio || '',
+      githubUrl: githubUrl || '',
+      giteeUrl: giteeUrl || ''
+    });
   };
 
   return (
-    <div className="base-info-form" style={{ width: '23rem', margin: '0 auto' }}>
-      <BaseForm
-        layout={'horizontal'}
-        formItems={userProfileFormItems}
-        labelCol={6}
-        wrapperCol={18}
-        handleSubmit={save}
-        ref={userProfileFormRef}
-      >
-        <Button type="primary" htmlType="submit" style={{ marginRight: '16px' }}>
-          保存修改
-        </Button>
-        <Button onClick={reset}>重置</Button>
-      </BaseForm>
-    </div>
+    <Form form={form} layout="vertical" onFinish={(v) => void handleFinish(v)}>
+      <div className={styles.formGrid}>
+        <Form.Item
+          label="用户名"
+          name="username"
+          rules={[
+            { required: true, message: '请输入用户名' },
+            {
+              pattern: /^[\u4e00-\u9fa5a-zA-Z0-9-_]{4,16}$/,
+              message: '用户名由中文、字母、横杠和下划线组成，长度 4-16 位'
+            }
+          ]}
+        >
+          <Input size="large" prefix={<UserOutlined />} maxLength={16} placeholder="请输入用户名" />
+        </Form.Item>
+
+        <Form.Item label="当前绑定邮箱（如需更换请切换至「更换邮箱」）">
+          <Input size="large" prefix={<MailOutlined />} value={email} disabled />
+        </Form.Item>
+
+        <Form.Item
+          className={styles.fullWidthItem}
+          label="个性签名"
+          name="bio"
+          rules={[{ max: 255, message: '个性签名最多 255 个字符' }]}
+        >
+          <Input.TextArea
+            rows={3}
+            maxLength={255}
+            showCount
+            placeholder="写一句个性签名，将展示在首页你的个人名片中..."
+          />
+        </Form.Item>
+
+        <Form.Item
+          label="GitHub 主页地址"
+          name="githubUrl"
+          rules={[
+            {
+              validator: (_, value) => {
+                if (!value || !String(value).trim()) return Promise.resolve();
+                return HTTP_URL_REGEX.test(String(value).trim())
+                  ? Promise.resolve()
+                  : Promise.reject(new Error('请输入以 http:// 或 https:// 开头的有效链接'));
+              }
+            }
+          ]}
+        >
+          <Input
+            size="large"
+            prefix={<GithubOutlined />}
+            maxLength={255}
+            allowClear
+            placeholder="例如：https://github.com/yourname"
+          />
+        </Form.Item>
+
+        <Form.Item
+          label="Gitee 主页地址"
+          name="giteeUrl"
+          rules={[
+            {
+              validator: (_, value) => {
+                if (!value || !String(value).trim()) return Promise.resolve();
+                return HTTP_URL_REGEX.test(String(value).trim())
+                  ? Promise.resolve()
+                  : Promise.reject(new Error('请输入以 http:// 或 https:// 开头的有效链接'));
+              }
+            }
+          ]}
+        >
+          <Input
+            size="large"
+            prefix={<GiteeIcon />}
+            maxLength={255}
+            allowClear
+            placeholder="例如：https://gitee.com/yourname"
+          />
+        </Form.Item>
+      </div>
+
+      <Form.Item className={styles.formActions}>
+        <Space size={12}>
+          <Button type="primary" size="large" htmlType="submit">
+            保存修改
+          </Button>
+          <Button size="large" onClick={handleReset}>
+            重置
+          </Button>
+        </Space>
+      </Form.Item>
+    </Form>
   );
 };
 

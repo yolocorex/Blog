@@ -54,7 +54,15 @@ const PreviewArticle = ({ article }: { article: ArticleSearchResult['list'][numb
         </div>
 
         {article.coverImage ? (
-          <SmartImage src={article.coverImage} shape="square" width="150px" alt="文章封面" />
+          <div className="article-cover-wrap">
+            <SmartImage
+              src={article.coverImage}
+              shape="square"
+              width="100%"
+              height="100%"
+              alt="文章封面"
+            />
+          </div>
         ) : (
           ''
         )}

@@ -1,19 +1,16 @@
-const { commentBannedError } = require('../constant/err.type');
-
-/**
- * @description: 校验用户评论权限
- * @param {*} ctx 上下文对象
- * @param {*} next 下一个中间件
- * @return {*}
+/*
+ * @Description: 校验用户评论禁言状态中间件
  */
+const { AppError } = require('../common/AppError');
+
 const verifyBanned = async (ctx, next) => {
   const { banned } = ctx.state.user;
-  // 如果用户被禁用，则不允许评论
-  if (banned) return ctx.app.emit('error', commentBannedError, ctx);
-
+  if (banned) {
+    throw AppError.forbidden('您已被禁言，请文明留言');
+  }
   await next();
 };
 
 module.exports = {
-  verifyBanned,
+  verifyBanned
 };

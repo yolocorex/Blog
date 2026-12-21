@@ -4,6 +4,17 @@ node_modules/
 dist/
 .env
 .env.*
+# 放行前端无密钥多环境模板（serve/.env 与所有 *.local / *.secret 仍严格忽略）
+!web/.env
+!web/.env.dev
+!web/.env.test
+!web/.env.pre
+!web/.env.pro
+*.local
+.env.local
+.env.*.local
+.env.secret
+.env.*.secret
 logs/
 .cache/
 .temp/

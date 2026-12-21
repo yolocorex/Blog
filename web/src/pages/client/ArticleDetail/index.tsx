@@ -2,526 +2,239 @@
  * @Author: yolo
  * @Date: 2025-09-12 10:05:16
  * @LastEditors: yolo
- * @LastEditTime: 2026-02-09 18:10:35
+ * @LastEditTime: 2026-12-19 22:55:00
  * @FilePath: /web/src/pages/client/ArticleDetail/index.tsx
- * @Description: 文章查看页面
+ * @Description: 文章阅读详情页主容器（由元信息、Markdown 渲染器、大纲抽屉、悬浮操作栏与评论区组合）
  */
 
-import { memo, useRef, useEffect, useState, useMemo } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { message, Tag, Button, Anchor, Input, Badge, Avatar } from 'antd';
-import { CopyOutlined, UserOutlined } from '@ant-design/icons';
-import ReactMarkdown from 'react-markdown'; // 将 Markdown 格式的文本渲染为 HTML
-import dayjs from 'dayjs'; // 用于日期格式化和处理
-import remarkGfm from 'remark-gfm'; // 支持 GitHub Flavored Markdown（GFM）扩展功能，如任务列表、表格等
-import { visit } from 'unist-util-visit'; // 用于遍历 AST（抽象语法树）
-import hljs from 'highlight.js'; // 用于代码高亮
-import { PhotoProvider, PhotoView } from 'react-photo-view'; // 用于图片查看功能，提供放大镜效果
-import 'react-photo-view/dist/react-photo-view.css';
-import remarkMath from 'remark-math'; // 用于支持 Markdown 中的数学公式
-import { remarkMark } from 'remark-mark-highlight'; // 支持 Markdown 中的高亮文本（==text==）
-import rehypeRaw from 'rehype-raw'; // 用于将 HTML 标签插入 Markdown 中的原始内容
-import rehypeKatex from 'rehype-katex'; // 用于渲染 KaTeX 数学公式
-import 'katex/dist/katex.min.css';
-import rehypeCallouts from 'rehype-callouts'; // 支持在 Markdown 中插入带有特定样式的提示框（如注意、警告）
-import 'rehype-callouts/theme/obsidian';
-import rehypeSemanticBlockquotes from 'rehype-semantic-blockquotes'; // 用于渲染语义化的引用块
-import 'highlight.js/styles/atom-one-dark.css';
-import type { Root, Element, Properties } from 'hast';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import type { ClipboardEvent } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { Skeleton, message } from 'antd';
+import type { TextAreaRef } from 'antd/es/input/TextArea';
 import '@/assets/styles/markdown.scss';
-import authorSvg from '@/assets/svg/author.svg';
-import releaseTimeSvg from '@/assets/svg/release-time.svg';
-import categorySvg from '@/assets/svg/category.svg';
-import tagSvg from '@/assets/svg/tag.svg';
-import viewsSvg from '@/assets/svg/views.svg';
-import SidebarDrawer from '@/components/SidebarDrawer';
 import api from '@/api';
 import type { ViewArticleDetailResult } from '@/types/app/common';
 import { useAppSelector } from '@/store/hooks';
 import { useArticleViewReport } from '@/hooks/useArticleViewReport';
-import { Utils } from '@/utils';
-
-const { TextArea } = Input;
-
-interface CodeRendererProps {
-  node?: Element & { value?: string };
-  inline?: boolean;
-  className?: string;
-  children?: React.ReactNode;
-}
-interface ImgProps {
-  src?: string;
-  alt?: string;
-}
-
-interface TocItem {
-  key: string;
-  href: string;
-  title: string;
-  depth: number;
-  children: TocItem[];
-}
-
-// 文章标签显示颜色
-const tagColor = ['green', 'cyan', 'purple'];
+import { unsealArticleContent } from '@/utils/articleCrypto';
+import ArticleMeta from './components/ArticleMeta';
+import MarkdownViewer from './components/MarkdownViewer';
+import ArticleToc from './components/ArticleToc';
+import ArticleActions from './components/ArticleActions';
+import CommentSection from './components/CommentSection';
+import type { TocItem } from './types';
 
 const ArticleDetail = () => {
-  const { userId } = useAppSelector((state) => state.userInfo);
-  const flatToc = useRef<TocItem[]>([]);
-  const commentRef = useRef<HTMLTextAreaElement>(null);
-  const { id: articleId } = useParams<{ id: string }>(); // 根据路由获取文章id
+  const { userId, avatar } = useAppSelector((state) => state.userInfo);
+  const { id: articleId } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const [articleDatail, setArticleDetail] = useState<ViewArticleDetailResult | null>(null); // 文章详细信息
-  const [commentCount, setCommentCount] = useState<number>(0); // 文章浏览量
-  const [isFavorite, setIsFavorite] = useState<boolean>(false); // 当前浏览文章收藏按钮是否高亮
-  const [commentContent, setCommentContent] = useState<string>(''); // 发送评论的内容
-  const [favoriteCount, setFavoriteCount] = useState<number>(0); // 文章收藏量
-  const [open, setOpen] = useState(false); // 是否打开文章大纲
-  const [tocTree, setTocTree] = useState<TocItem[]>([]); // 文章目录树
 
-  // 获取文章内容
+  const commentRef = useRef<TextAreaRef>(null);
+  const articleMainRef = useRef<HTMLDivElement>(null);
+  const jumpCleanupRef = useRef<(() => void) | null>(null);
+  const favoriteLockRef = useRef(false);
+
+  const [articleDetail, setArticleDetail] = useState<ViewArticleDetailResult | null>(null);
+  const [commentCount, setCommentCount] = useState(0);
+  const [isFavorite, setIsFavorite] = useState(false);
+  const [favoriteCount, setFavoriteCount] = useState(0);
+  const [favoritePending, setFavoritePending] = useState(false);
+  const [tocOpen, setTocOpen] = useState(false);
+  const [tocTree, setTocTree] = useState<TocItem[]>([]);
+
+  // 加载文章详情并在浏览器内存中实时解密受保护正文（零 Storage / Redux 落盘）
   useEffect(() => {
-    api.articleApi.viewArticleDetail({ articleId: articleId as string, userId }).then((res) => {
-      setCommentCount(res.data.commentCount);
-      setFavoriteCount(res.data.favoriteCount);
-      setArticleDetail(res.data);
+    if (!articleId) return;
+    let active = true;
 
-      if (!userId) {
-        setIsFavorite(false);
-      } else {
-        if (res.data.favorites.length) {
-          setIsFavorite(true);
-        } else {
-          setIsFavorite(false);
+    api.articleApi
+      .viewArticleDetail({ articleId })
+      .then(async (res) => {
+        if (!active) return;
+        const data = res.data;
+        let plainContent = data.content || '';
+        if (data.contentProtected) {
+          plainContent = await unsealArticleContent(String(data.id), data.contentProtected);
         }
-      }
-    });
-  }, [userId, articleId]);
+        if (!active) return;
 
-  // 文章阅读量上报（详情加载完成且 id 与当前路由一致才计数）
-  useArticleViewReport(articleId as string, String(articleDatail?.id) === articleId);
-
-  // 构建目录树
-  useEffect(() => {
-    if (!articleDatail) return;
-    const tree = buildTocTree(flatToc.current);
-    setTocTree(tree);
-  }, [articleDatail]);
-
-  // 代码块组件，带行号、折叠、复制
-  const CodeBlock = ({ language, value }: { language: string; value: string }) => {
-    const [expanded, setExpanded] = useState(false);
-    const isLong = value.split('\n').length > 10;
-
-    const highlightedLines = useMemo(() => {
-      try {
-        if (hljs.getLanguage(language)) {
-          return hljs.highlight(value, { language }).value.split('\n');
+        setArticleDetail({
+          ...data,
+          content: plainContent,
+          contentProtected: undefined
+        });
+        setCommentCount(data.commentCount);
+        setFavoriteCount(data.favoriteCount);
+        setIsFavorite(Boolean(userId && data.favorites?.length));
+      })
+      .catch(() => {
+        if (active) {
+          message.error('文章内容加载或解密失败，请刷新重试');
         }
-      } catch (error) {
-        console.error(error);
-      }
+      });
 
-      return hljs.highlightAuto(value).value.split('\n');
-    }, [value, language]);
+    return () => {
+      active = false;
+    };
+  }, [articleId, userId]);
 
-    const linesToRender = highlightedLines;
-    if (linesToRender.length > 1 && linesToRender[linesToRender.length - 1] === '') {
-      linesToRender.pop();
+  // 文章阅读量上报（详情加载完成且 ID 与当前路由一致才计数）
+  useArticleViewReport(articleId || '', String(articleDetail?.id) === articleId);
+
+  /**
+   * 收藏/取消收藏（使用同步并发锁替代脆性 debounce，杜绝连点导致计数漂移）
+   */
+  const handleToggleFavorite = useCallback(async () => {
+    if (!articleDetail) return;
+    if (!userId) {
+      document.getElementById('auth-button')?.click();
+      return;
     }
+    if (favoriteLockRef.current) return;
 
-    const handleCopy = () => {
-      navigator.clipboard.writeText(value).then(
-        () => message.success('代码已复制 🎉', 1),
-        () => message.error('复制失败 😖', 1)
-      );
+    favoriteLockRef.current = true;
+    setFavoritePending(true);
+    const nextAction = isFavorite ? 'remove' : 'add';
+
+    try {
+      await api.articleApi.toggleArticleFavorite({
+        articleIds: [articleDetail.id],
+        action: nextAction
+      });
+      setIsFavorite((prev) => !prev);
+      setFavoriteCount((prev) => Math.max(0, prev + (nextAction === 'add' ? 1 : -1)));
+    } finally {
+      favoriteLockRef.current = false;
+      setFavoritePending(false);
+    }
+  }, [articleDetail, isFavorite, userId]);
+
+  const handleTocChange = useCallback((tree: TocItem[]) => {
+    setTocTree(tree);
+  }, []);
+
+  const handleOpenToc = useCallback(() => setTocOpen(true), []);
+  const handleCloseToc = useCallback(() => setTocOpen(false), []);
+  const handleGoBack = useCallback(() => navigate(-1), [navigate]);
+
+  useEffect(() => {
+    return () => {
+      jumpCleanupRef.current?.();
+      jumpCleanupRef.current = null;
+    };
+  }, []);
+
+  /**
+   * 平滑定位评论区并防图片晚加载撑高正文导致的“先定位后上滚”回弹现象
+   */
+  const handleFocusComment = useCallback(() => {
+    jumpCleanupRef.current?.();
+    const targetEl = document.getElementById('article-comment-section');
+    if (targetEl) {
+      targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    commentRef.current?.focus({ preventScroll: true });
+
+    const mainEl = articleMainRef.current;
+    if (!targetEl || !mainEl || typeof ResizeObserver === 'undefined') return;
+
+    let userInteracted = false;
+    const cancelStabilizer = () => {
+      userInteracted = true;
+      cleanup();
     };
 
+    const observer = new ResizeObserver(() => {
+      if (userInteracted) return;
+      targetEl.scrollIntoView({ behavior: 'auto', block: 'start' });
+    });
+
+    const timer = window.setTimeout(() => {
+      cleanup();
+    }, 1200);
+
+    const cleanup = () => {
+      observer.disconnect();
+      window.clearTimeout(timer);
+      window.removeEventListener('wheel', cancelStabilizer);
+      window.removeEventListener('touchstart', cancelStabilizer);
+      if (jumpCleanupRef.current === cleanup) {
+        jumpCleanupRef.current = null;
+      }
+    };
+
+    observer.observe(mainEl);
+    window.addEventListener('wheel', cancelStabilizer, { passive: true });
+    window.addEventListener('touchstart', cancelStabilizer, { passive: true });
+    jumpCleanupRef.current = cleanup;
+  }, []);
+
+  /**
+   * 仅对正文大段文字复制附加轻量版权声明，放行代码块复制以保持技术博客阅读体验
+   */
+  const handleArticleCopy = useCallback(
+    (e: ClipboardEvent<HTMLDivElement>) => {
+      const selection = window.getSelection();
+      if (!selection || selection.isCollapsed) return;
+
+      const selectedText = selection.toString();
+      if (selectedText.trim().length <= 40) return;
+
+      const anchorEl =
+        selection.anchorNode instanceof Element
+          ? selection.anchorNode
+          : selection.anchorNode?.parentElement;
+      if (anchorEl?.closest('pre, code')) return;
+
+      const authorName = articleDetail?.user?.username || '作者';
+      const notice = `\n\n---\n作者：${authorName}\n原文链接：${window.location.href}\n版权声明：本文为原创内容，转载请注明出处。`;
+      e.clipboardData.setData('text/plain', `${selectedText}${notice}`);
+      e.preventDefault();
+    },
+    [articleDetail?.user?.username]
+  );
+
+  if (!articleDetail) {
     return (
-      <pre
-        className={`mac-style with-line-number ${isLong ? (expanded ? 'expanded' : 'collapsed') : ''}`}
-        onClick={() => {
-          if (isLong && !expanded) setExpanded(true);
-        }}
-      >
-        <div className="language-label">{language?.toLowerCase()}</div>
-
-        <button
-          className="copy-button"
-          onClick={(e) => {
-            e.stopPropagation();
-            handleCopy();
-          }}
-          type="button"
-          aria-label="复制代码"
-        >
-          <CopyOutlined size={16} />
-        </button>
-
-        {/* 新增：带行号的代码渲染 */}
-        <code className={`hljs language-${language}`}>
-          {linesToRender.map((line, idx) => (
-            <div key={idx} className="code-line">
-              <span className="line-number">{idx + 1}</span>
-              <span
-                className="line-content"
-                dangerouslySetInnerHTML={{ __html: line || '\u200B' }}
-              />
-            </div>
-          ))}
-        </code>
-
-        {isLong && (
-          <button
-            className="toggle-btn"
-            onClick={(e) => {
-              e.stopPropagation();
-              setExpanded(!expanded);
-            }}
-            type="button"
-          >
-            {expanded ? '收起代码' : `展开代码 (${value.split('\n').length - 1} 行)`}
-          </button>
-        )}
-      </pre>
+      <div className="article-container">
+        <div className="article-main" style={{ padding: '2rem' }}>
+          <Skeleton active title={{ width: '60%' }} paragraph={{ rows: 10 }} />
+        </div>
+      </div>
     );
-  };
-
-  // 图片渲染支持懒加载和点击大图预览
-  const renderers = useMemo(
-    () => ({
-      img: ({ alt, src }: ImgProps) => {
-        const imgRef = useRef<HTMLImageElement>(null);
-
-        useEffect(() => {
-          const img = imgRef.current;
-          if (!img) return;
-
-          const observer = new IntersectionObserver(
-            (entries) => {
-              entries.forEach((entry) => {
-                if (entry.isIntersecting) {
-                  setTimeout(() => {
-                    img.style.filter = 'blur(0px)';
-                  }, 400);
-                  observer.unobserve(img);
-                }
-              });
-            },
-            { threshold: 0.1 }
-          );
-
-          observer.observe(img);
-
-          return () => {
-            observer.unobserve(img);
-          };
-        }, []);
-
-        return (
-          <PhotoView src={src || ''}>
-            <span className="image-container">
-              <img ref={imgRef} alt={alt} src={src} className="image" />
-            </span>
-          </PhotoView>
-        );
-      },
-      a: ({ href, children }: { href?: string; children?: React.ReactNode }) => {
-        if (children === 'douyin-video' && href) {
-          const videoId = href.split('/').pop();
-          return (
-            <div className="video-container">
-              <iframe
-                src={`https://open.douyin.com/player/video?vid=${videoId}&autoplay=0`}
-                referrerPolicy="unsafe-url"
-                allowFullScreen
-                className="douyin"
-              />
-            </div>
-          );
-        }
-        return (
-          <a href={href} target="_blank" rel="noreferrer">
-            {children}
-          </a>
-        );
-      },
-      code: ({ node, inline, className = '', children, ...props }: CodeRendererProps) => {
-        const match = /language-(\w+)/.exec(className || '');
-        if (inline || !match) {
-          return (
-            <code className={className} {...props}>
-              {children}
-            </code>
-          );
-        }
-
-        const language = match[1].toLowerCase();
-        const codeString = node?.value ?? String(children);
-
-        return <CodeBlock language={language} value={codeString} />;
-      }
-    }),
-    []
-  );
-
-  // 生成标题锚点
-  const rehypeCustomSlug = useMemo(
-    () => () => {
-      return (tree: Root) => {
-        let counter = 0;
-        visit(tree, 'element', (node: Element) => {
-          if (/^h[1-6]$/.test(node.tagName)) {
-            counter += 1;
-            node.properties = node.properties || {};
-            node.properties.id = `toc-${counter}`;
-          }
-        });
-      };
-    },
-    []
-  );
-
-  // rehype 插件：收集平铺 TOC
-  const rehypeCollectToc = useMemo(
-    () => (option: { toc: TocItem[] }) => {
-      return function transformer(tree: Root) {
-        let counter = 0;
-        visit(tree, 'element', (node: Element) => {
-          if (/^h[1-6]$/.test(node.tagName)) {
-            counter++;
-            const depth = Number(node.tagName[1]);
-            const id = `toc-${counter}`;
-
-            // 确保 properties 有类型，使用 hast 的 Properties 类型
-            const props: Properties = (node.properties ?? {}) as Properties;
-            props.id = id;
-            node.properties = props;
-
-            const text = node.children
-              .filter((c): c is { type: 'text'; value: string } => c.type === 'text')
-              .map((c) => c.value)
-              .join(' ');
-
-            option.toc.push({ key: id, title: text, href: '#' + id, depth, children: [] });
-          }
-        });
-      };
-    },
-    []
-  );
-
-  // 将平铺 TOC 转为嵌套树
-  const buildTocTree = (flatToc: TocItem[]): TocItem[] => {
-    const root: TocItem[] = [];
-    const stack: TocItem[] = [];
-
-    for (const item of flatToc) {
-      while (stack.length && stack[stack.length - 1].depth >= item.depth) {
-        stack.pop();
-      }
-
-      if (stack.length === 0) {
-        root.push(item);
-      } else {
-        stack[stack.length - 1].children.push(item);
-      }
-
-      stack.push(item);
-    }
-
-    return root;
-  };
-
-  // 将一系列 rehype 插件组合成数组，用于处理 Markdown 内容，包括解析 HTML、渲染数学公式、语义化引用、收集目录等，并用 useMemo 缓存以提升渲染性能。
-  const rehypePlugins = useMemo(
-    () => [
-      rehypeCustomSlug, // 给 Markdown 中的标题生成自定义的 id（锚点），方便跳转或生成目录
-      rehypeRaw, // 允许解析 Markdown 中的原生 HTML 标签，否则默认会被转义
-      rehypeKatex, // 解析 LaTeX 数学公式，渲染为 HTML 或 SVG 格式
-      rehypeCallouts, // 处理 Markdown 中的警告、提示、注意类块（比如 > [!NOTE]），渲染成特定样式的提示块
-      rehypeSemanticBlockquotes, // 对 Markdown 引用块（>）进行语义化处理，生成更可读或带样式的引用组件
-      [rehypeCollectToc, { toc: flatToc.current }] as [typeof rehypeCollectToc, { toc: TocItem[] }] // 收集文章的目录（Table of Contents，TOC），把标题信息填充到 flatToc.current 中
-    ],
-    []
-  );
-
-  /**
-   * @description: 发送评论（若未登录需登录后才可以评论）
-   * @return {*}
-   */
-  const sendComment = async () => {
-    const finalComment = commentContent.trim();
-    if (finalComment) {
-      if (!userId) {
-        document.getElementById('auth-button')?.click();
-      }
-    }
-
-    setCommentContent(finalComment);
-  };
-
-  /**
-   * @description: 点击收藏按钮事件
-   * @return {*}
-   */
-  const handleFavorite = Utils.debounce(() => {
-    if (userId) {
-      api.articleApi
-        .toggleArticleFavorite({
-          articleIds: [articleDatail!.id],
-          action: !isFavorite ? 'add' : 'remove'
-        })
-        .then(() => {
-          if (!isFavorite) {
-            setFavoriteCount(favoriteCount + 1);
-          } else {
-            setFavoriteCount(favoriteCount - 1);
-          }
-
-          setIsFavorite(!isFavorite);
-        });
-    } else {
-      document.getElementById('auth-button')?.click();
-    }
-  }, 500);
+  }
 
   return (
-    <>
-      {articleDatail ? (
-        <div className="article-container">
-          <div className="article-main">
-            <div className="article-header">
-              <div className="article-title">{articleDatail.title}</div>
-              <div className="article-mate">
-                <div className="article-author">
-                  <img src={authorSvg} title="文章作者" />
-                  <span>{articleDatail.user ? articleDatail.user.username : '匿名用户'}</span>
-                </div>
+    <div className="article-container">
+      <div ref={articleMainRef} className="article-main" onCopy={handleArticleCopy}>
+        <ArticleMeta article={articleDetail} />
+        <MarkdownViewer content={articleDetail.content} onTocChange={handleTocChange} />
+      </div>
 
-                <div className="release-time">
-                  <img src={releaseTimeSvg} title="发布时间" />
-                  <span>{dayjs(articleDatail.createdAt).format('YYYY-MM-DD')}</span>
-                </div>
+      <CommentSection
+        ref={commentRef}
+        articleId={articleDetail.id}
+        articleAuthorId={articleDetail.userId || articleDetail.user?.id || null}
+        commentCount={commentCount}
+        currentUserId={userId}
+        currentUserAvatar={avatar}
+        onCommentCountChange={setCommentCount}
+      />
 
-                <div className="article-category">
-                  <img src={categorySvg} title="分类" />
-                  <Tag color={articleDatail.category ? 'blue' : '#d6d6d6'}>
-                    {articleDatail.category ? articleDatail.category.name : '未分类'}
-                  </Tag>
-                </div>
+      <ArticleActions
+        isFavorite={isFavorite}
+        favoriteCount={favoriteCount}
+        commentCount={commentCount}
+        favoritePending={favoritePending}
+        onOpenToc={handleOpenToc}
+        onGoBack={handleGoBack}
+        onToggleFavorite={handleToggleFavorite}
+        onFocusComment={handleFocusComment}
+      />
 
-                {articleDatail.tags && articleDatail.tags.length ? (
-                  <div className="article-tags">
-                    <img src={tagSvg} title="标签" />
-                    {articleDatail.tags.map((tag, index) => (
-                      <Tag color={tagColor[index]} key={tag.id}>
-                        {tag.name}
-                      </Tag>
-                    ))}
-                  </div>
-                ) : null}
-
-                <div className="article-views">
-                  <img src={viewsSvg} title="浏览量" />
-                  <span>{articleDatail.viewCount}</span>
-                </div>
-              </div>
-            </div>
-
-            <article className="article-content">
-              <PhotoProvider>
-                <div className="content markdown-body">
-                  <ReactMarkdown
-                    components={renderers}
-                    remarkPlugins={[[remarkGfm, { singleTilde: false }], remarkMath, remarkMark]}
-                    rehypePlugins={rehypePlugins}
-                  >
-                    {articleDatail.content}
-                  </ReactMarkdown>
-                </div>
-              </PhotoProvider>
-            </article>
-          </div>
-
-          <div className="article-comment">
-            <div className="comment-header">文章评论 {commentCount}</div>
-
-            <div className="comment-box">
-              <div className="comment-box__avatar">
-                {articleDatail.user && articleDatail.user.avatar ? (
-                  <img src={articleDatail.user.avatar} alt="作者头像" />
-                ) : (
-                  <Avatar size={44} icon={<UserOutlined />} />
-                )}
-              </div>
-
-              <div className="comment-box__input">
-                <TextArea
-                  placeholder="平等表达，友善交流"
-                  id="comment"
-                  name="comment"
-                  autoSize={{ minRows: 2 }}
-                  showCount
-                  maxLength={300}
-                  value={commentContent}
-                  onChange={(e) => setCommentContent(e.target.value)}
-                  ref={commentRef}
-                />
-
-                <div className="comment-box__actions">
-                  <Button type="primary" onClick={sendComment}>
-                    发送
-                  </Button>
-                </div>
-              </div>
-            </div>
-
-            <div className="comment-list"></div>
-          </div>
-
-          <div className="article-catalogs-btn">
-            <Button className="iconfont icon-catalogs" title="大纲" onClick={() => setOpen(true)} />
-          </div>
-
-          <div className="article-come-back-btn">
-            <Button className="iconfont icon-come-back" title="返回" onClick={() => navigate(-1)} />
-          </div>
-
-          <div
-            className={`article-favorite-btn ${isFavorite ? 'collected' : ''}`}
-            onClick={handleFavorite}
-          >
-            <Badge count={favoriteCount} offset={[-3, 5]} color="#c2c8d1">
-              <Button className="iconfont icon-favorite" title={isFavorite ? '取消收藏' : '收藏'} />
-            </Badge>
-          </div>
-
-          <div
-            className="article-comment-btn"
-            onClick={() => {
-              commentRef.current?.focus();
-            }}
-          >
-            <Badge count={commentCount} offset={[-3, 5]} color="#c2c8d1">
-              <Button className="iconfont icon-comment" title="评论" />
-            </Badge>
-          </div>
-
-          <SidebarDrawer placement="right" open={open} handleClose={() => setOpen(false)}>
-            <div className="article-outline-drawer">
-              <div className="drawer-header">大纲</div>
-
-              <div className="drawer-main">
-                <Anchor affix={false} items={tocTree}></Anchor>
-              </div>
-            </div>
-          </SidebarDrawer>
-        </div>
-      ) : (
-        ''
-      )}
-    </>
+      <ArticleToc open={tocOpen} tocTree={tocTree} onClose={handleCloseToc} />
+    </div>
   );
 };
 

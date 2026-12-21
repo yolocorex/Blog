@@ -12,29 +12,28 @@ import { Select } from 'antd';
 import api from '@/api';
 
 interface FilterBarProps {
-  categoryId: number;
+  categoryId: string;
   sort: string;
-  tagId: number;
+  tagId: string;
   handleSort: (type: 'new' | 'hot') => void;
-  handleTagChange: (tagId: number) => void;
+  handleTagChange: (tagId: string) => void;
 }
 
 const FilterBar = ({ categoryId, sort, tagId, handleSort, handleTagChange }: FilterBarProps) => {
-  const [options, setOptions] = useState<{ value: number; label: string }[]>([]);
+  const [options, setOptions] = useState<{ value: string; label: string }[]>([]);
 
   useEffect(() => {
-    console.log('categoryId 改变了', categoryId);
     if (categoryId) {
       api.categoryApi.getTagsByCategory({ categoryId }).then((res) => {
         const datas = res.data || [];
         const newOptions: typeof options = [];
         datas.forEach((item) => {
           newOptions.push({
-            value: item.id,
+            value: String(item.id),
             label: item.name
           });
         });
-        setOptions([{ value: 0, label: '全部' }, ...newOptions]);
+        setOptions([{ value: '', label: '全部' }, ...newOptions]);
       });
     }
   }, [categoryId]);
@@ -60,7 +59,7 @@ const FilterBar = ({ categoryId, sort, tagId, handleSort, handleTagChange }: Fil
           showSearch
           className="sub-tags"
           classNames={{ popup: { root: 'sub-tags-popup' } }}
-          defaultValue={0}
+          defaultValue=""
           value={tagId}
           optionFilterProp="label"
           onChange={handleTagChange}

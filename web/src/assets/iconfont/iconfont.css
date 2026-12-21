@@ -4,6 +4,7 @@
        url('iconfont.woff?t=1772192982101') format('woff'),
        url('iconfont.ttf?t=1772192982101') format('truetype'),
        url('iconfont.svg?t=1772192982101#iconfont') format('svg');
+  font-display: swap;
 }
 
 .iconfont {

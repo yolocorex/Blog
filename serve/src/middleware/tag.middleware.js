@@ -1,26 +1,21 @@
-const { tagCreateError, tagAlreadyExists } = require('../constant/err.type');
-
+/*
+ * @Description: 标签名唯一性前置校验中间件
+ */
+const { AppError } = require('../common/AppError');
 const { getTagInfo } = require('../service/tag.service');
 
 /**
- * @description: 校验文章标签名，文章标签名唯一
- * @param {*} ctx 上下文对象
- * @param {*} next 下一个中间件
- * @return {*}
+ * 校验文章标签名唯一性
  */
 const verifyTag = async (ctx, next) => {
   const { name } = ctx.request.body;
-  try {
-    // 检查文章标签是否已存在
-    const res = await getTagInfo({ name });
-    if (res) return ctx.app.emit('error', tagAlreadyExists, ctx);
-  } catch (err) {
-    return ctx.app.emit('error', tagCreateError, ctx);
+  const res = await getTagInfo({ name });
+  if (res) {
+    throw AppError.conflict('标签名已存在');
   }
-
   await next();
 };
 
 module.exports = {
-  verifyTag,
+  verifyTag
 };

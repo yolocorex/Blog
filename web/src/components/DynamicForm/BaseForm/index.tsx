@@ -7,7 +7,7 @@
  * @Description: 提交类表单组件
  */
 
-import React, { useState, forwardRef, useImperativeHandle } from 'react';
+import React, { Suspense, lazy, useState, forwardRef, useImperativeHandle } from 'react';
 import {
   Button,
   Form,
@@ -18,7 +18,9 @@ import {
   Checkbox,
   Radio,
   Upload,
-  Image
+  Image,
+  Spin,
+  message
 } from 'antd';
 import { InboxOutlined, PlusOutlined } from '@ant-design/icons';
 import type { CheckboxGroupProps } from 'antd/es/checkbox';
@@ -35,10 +37,12 @@ import type { BaseFormItem, DynamicFormRef } from '../types';
 import { pickerPlaceholder, format } from '../types';
 import { useForm } from '../hooks/useForm';
 import RangeInputFormItem from '../RangeInputFormItem';
-import MarkdownEditor from '@/components/MarkdownEditor';
 import dayjs from 'dayjs';
 import isoWeek from 'dayjs/plugin/isoWeek';
 dayjs.extend(isoWeek);
+
+/** 懒加载重型 Markdown 编辑器，避免未进入编辑页时首屏预加载整个编辑器与 CodeMirror 依赖 */
+const MarkdownEditor = lazy(() => import('@/components/MarkdownEditor'));
 
 type FileType = Parameters<GetProp<UploadProps, 'beforeUpload'>>[0];
 
@@ -88,9 +92,6 @@ const BaseFormInner = forwardRef(function BaseForm<TValues extends object>(
 
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewImage, setPreviewImage] = useState('');
-  const [files, setFiles] = useState<{
-    [key: string]: UploadFile[];
-  }>({});
 
   // 使用 useImperativeHandle 暴露给父组件的 ref 方法
   useImperativeHandle(ref, () => ({
@@ -492,11 +493,26 @@ const BaseFormInner = forwardRef(function BaseForm<TValues extends object>(
                 ]}
                 initialValue={typeof item.value !== 'undefined' ? item.value : undefined}
               >
-                <MarkdownEditor
-                  initialValue={typeof item.value !== 'undefined' ? (item.value as string) : ''}
-                  onChange={(value: string) => form.setFieldsValue({ [item.name]: value })}
-                  height="600px"
-                />
+                <Suspense
+                  fallback={
+                    <div
+                      style={{
+                        height: '600px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center'
+                      }}
+                    >
+                      <Spin tip="编辑器加载中..." />
+                    </div>
+                  }
+                >
+                  <MarkdownEditor
+                    initialValue={typeof item.value !== 'undefined' ? (item.value as string) : ''}
+                    onChange={(value: string) => form.setFieldsValue({ [item.name]: value })}
+                    height="600px"
+                  />
+                </Suspense>
               </Form.Item>
             );
 
@@ -516,7 +532,6 @@ const BaseFormInner = forwardRef(function BaseForm<TValues extends object>(
                 <Upload.Dragger
                   multiple={item.multiple ? item.multiple : false}
                   accept={item.accept}
-                  fileList={files[item.name] || []}
                   beforeUpload={() => false}
                   maxCount={
                     typeof item.maxCount === 'number' && item.maxCount >= 0 ? item.maxCount : 1
@@ -551,13 +566,29 @@ const BaseFormInner = forwardRef(function BaseForm<TValues extends object>(
                   multiple={item.multiple ? item.multiple : false}
                   accept={item.accept}
                   listType={item.listType ? item.listType : 'picture-card'}
-                  fileList={files[item.name] || []}
                   showUploadList={{ showPreviewIcon: true, showRemoveIcon: true }}
                   onPreview={handlePreview}
-                  beforeUpload={() => false}
-                  onChange={({ fileList: newFileList }) =>
-                    setFiles({ ...files, [item.name]: newFileList })
-                  }
+                  beforeUpload={(file) => {
+                    if (item.accept) {
+                      const allowed = item.accept
+                        .split(',')
+                        .map((s) => s.trim().toLowerCase())
+                        .filter(Boolean);
+                      if (
+                        allowed.length > 0 &&
+                        file.type &&
+                        !allowed.includes(file.type.toLowerCase())
+                      ) {
+                        message.warning('图片格式不支持，请上传 PNG / JPG / WEBP 格式图片');
+                        return Upload.LIST_IGNORE;
+                      }
+                    }
+                    if (item.maxSizeMB && file.size > item.maxSizeMB * 1024 * 1024) {
+                      message.warning(`图片大小不能超过 ${item.maxSizeMB}MB`);
+                      return Upload.LIST_IGNORE;
+                    }
+                    return false;
+                  }}
                   maxCount={
                     typeof item.maxCount === 'number' && item.maxCount >= 0 ? item.maxCount : 1
                   }

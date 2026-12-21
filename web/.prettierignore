@@ -19,7 +19,6 @@ package-lock.json
 pnpm-lock.yaml
 yarn.lock
 
-
 # Vite 缓存
 .vite
 .cache
@@ -30,11 +29,10 @@ yarn.lock
 
 # Git
 .git
+.husky
 
 # svn
 .svn
-
-.scss
 
 # 代码相关配置
 .editorconfig

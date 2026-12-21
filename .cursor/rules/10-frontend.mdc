@@ -1,0 +1,17 @@
+---
+description: 前端 React 18 + TS 5.8 + Vite 7 + Antd 5 开发规则
+globs: web/**/*
+alwaysApply: false
+---
+
+# 前端开发规范（web/）
+
+详细规范见 [web/AGENTS.md](../../web/AGENTS.md) 与 [docs/ai/PROJECT_CONTEXT.md](../../docs/ai/PROJECT_CONTEXT.md)。
+
+- **接口与代理**：`VITE_API_BASE_URL=/yolo/api/v1`；勿硬编码 `http://localhost:8090`；成功响应 `code === '200'`（字符串）。
+- **认证**：AccessToken 仅读/写 `web/src/api/http/tokenStore.ts`（内存）；刷新走 `refresh.ts`（Single-Flight）；多标签同步走 `authBroadcast.ts`。
+- **主题**：独立模块 `web/src/theme/`（防 FOUC 脚本 + 三态 `light/dark/system` + Antd/MarkdownEditor/EChart 联动）；业务 SCSS 统一引用 CSS 变量，禁散落硬编码主题色。
+- **类型与 ID**：严格 TypeScript；所有实体主键/外键统一 `EntityId = string`。
+- **复用与分包**：后台列表优先 `useAdminTable` / `useCrudModal`；禁止将懒加载重依赖写入首屏 `manualChunks`（保持 `vite/preload-helper` 固定于 `vendor-react`）。
+- **门禁**：`cd web && npm run check`（0/0）、`npm test`（Vitest）、`npm run build`。
+- **Skills**：`web/.agents/skills/{add-api-service,scaffold-page,add-rtk-slice,pre-pr-check}/SKILL.md`。

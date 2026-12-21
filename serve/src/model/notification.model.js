@@ -1,83 +1,129 @@
+/*
+ * @Description: 站内通知表模型（64-bit 雪花主键、6 类互动/系统通知与未读查询复合索引）
+ */
 const { DataTypes } = require('sequelize');
-
 const sequelize = require('../db/sequelize');
+const { generateId } = require('../common/idGenerator');
 
-const Notification = sequelize.define('notification', {
-  fromUserId: {
-    type: DataTypes.INTEGER,
-    allowNull: true,
-    comment: '通知的发送者ID，外键关联用户表',
-  },
-  toUserId: {
-    type: DataTypes.INTEGER,
-    allowNull: false,
-    comment: '通知的接收者ID，外键关联用户表',
-  },
-  commentId: {
-    type: DataTypes.INTEGER,
-    allowNull: true,
-    comment: '关联的评论 ID，如果是评论相关通知，则必填',
-  },
-  articleId: {
-    type: DataTypes.INTEGER,
-    allowNull: true,
-    comment: '关联的文章 ID',
-  },
-  type: {
-    type: DataTypes.TINYINT,
-    allowNull: false,
-    comment: '通知类型，1表示评论，2表示回复，3表示收藏，4表示系统消息',
-  },
-  content: {
-    type: DataTypes.STRING,
-    allowNull: true,
-    comment: '通知内容，描述具体通知的文字内容',
-  },
-  targetType: {
-    type: DataTypes.TINYINT,
-    allowNull: false,
-    comment: '通知目标类型，1表示文章，2表示评论',
-  },
-  targetId: {
-    type: DataTypes.INTEGER,
-    allowNull: false,
-    comment: '通知目标ID，指向文章或评论ID',
-  },
-  isRead: {
-    type: DataTypes.TINYINT,
-    defaultValue: 0,
-    comment: '是否已读，0表示未读，1表示已读',
-  },
-});
+function snowflakeGetter(field) {
+  return function getSnowflakeString() {
+    const val = this.getDataValue(field);
+    return val === null || val === undefined ? null : String(val);
+  };
+}
 
-// associate 解决循环依赖问题。当模型 A 关联模型 B，同时模型 B 又关联模型 A 时，associate 可以延迟关联的执行，避免循环引用报错。
-Notification.associate = models => {
-  // 🔵 通知关联的文章（articleId）
+const Notification = sequelize.define(
+  'notification',
+  {
+    id: {
+      type: DataTypes.BIGINT.UNSIGNED,
+      primaryKey: true,
+      autoIncrement: false,
+      defaultValue: () => generateId(),
+      get: snowflakeGetter('id'),
+      comment: '通知分布式雪花 ID（非自增）'
+    },
+    fromUserId: {
+      type: DataTypes.BIGINT.UNSIGNED,
+      allowNull: true,
+      get: snowflakeGetter('fromUserId'),
+      comment: '发送者用户雪花 ID'
+    },
+    toUserId: {
+      type: DataTypes.BIGINT.UNSIGNED,
+      allowNull: false,
+      get: snowflakeGetter('toUserId'),
+      comment: '接收者用户雪花 ID'
+    },
+    commentId: {
+      type: DataTypes.BIGINT.UNSIGNED,
+      allowNull: true,
+      get: snowflakeGetter('commentId'),
+      comment: '关联评论雪花 ID'
+    },
+    articleId: {
+      type: DataTypes.BIGINT.UNSIGNED,
+      allowNull: true,
+      get: snowflakeGetter('articleId'),
+      comment: '关联文章雪花 ID'
+    },
+    type: {
+      type: DataTypes.TINYINT.UNSIGNED,
+      allowNull: false,
+      comment: '通知类型：1 评论 / 2 回复 / 3 收藏 / 4 点赞 / 5 私聊 / 6 系统公告'
+    },
+    title: {
+      type: DataTypes.STRING(120),
+      allowNull: false,
+      defaultValue: '',
+      comment: '通知标题'
+    },
+    content: {
+      type: DataTypes.STRING(500),
+      allowNull: true,
+      comment: '通知摘要文案'
+    },
+    targetType: {
+      type: DataTypes.TINYINT.UNSIGNED,
+      allowNull: false,
+      comment: '目标实体类型：1 文章 / 2 评论 / 3 私聊会话 / 4 系统公告'
+    },
+    targetId: {
+      type: DataTypes.BIGINT.UNSIGNED,
+      allowNull: false,
+      get: snowflakeGetter('targetId'),
+      comment: '目标实体雪花 ID'
+    },
+    extra: {
+      type: DataTypes.JSON,
+      allowNull: true,
+      comment: '前端深链扩展信息'
+    },
+    isRead: {
+      type: DataTypes.TINYINT.UNSIGNED,
+      allowNull: false,
+      defaultValue: 0,
+      comment: '是否已读：0 未读 / 1 已读'
+    },
+    readAt: {
+      type: DataTypes.DATE,
+      allowNull: true,
+      comment: '已读时间'
+    }
+  },
+  {
+    indexes: [
+      {
+        name: 'idx_notifications_to_read_type_created',
+        fields: ['to_user_id', 'is_read', 'type', 'created_at']
+      }
+    ]
+  }
+);
+
+Notification.associate = (models) => {
   Notification.belongsTo(models.user, {
     foreignKey: 'fromUserId',
     as: 'sender',
-    onDelete: 'SET NULL', // 删除用户时，将通知表的 fromUserId 设置为 null，通知记录保留，但显示为“已注销用户”
+    constraints: false
   });
 
-  // 🔵 通知接收者：用户（toUserId）
   Notification.belongsTo(models.user, {
     foreignKey: 'toUserId',
     as: 'receiver',
-    onDelete: 'CASCADE', // 删除用户时，删除所有该用户的通知记录
+    constraints: false
   });
 
-  // 🔵 通知关联的文章（articleId）
   Notification.belongsTo(models.article, {
     foreignKey: 'articleId',
     as: 'article',
-    onDelete: 'SET NULL', // 文章删除时，通知记录仍保留，可以显示为“文章已删除”
+    constraints: false
   });
 
-  // 🔵 通知关联的评论（commentId）
   Notification.belongsTo(models.comment, {
     foreignKey: 'commentId',
     as: 'comment',
-    onDelete: 'SET NULL', // 评论删除时，通知记录仍保留，但显示为“评论已删除”
+    constraints: false
   });
 };
 

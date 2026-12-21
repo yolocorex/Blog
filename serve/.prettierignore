@@ -1,0 +1,12 @@
+node_modules/
+coverage/
+migrations/*.sql
+package-lock.json
+.env
+.env.*
+!.env.example
+# Phase 7 休眠评论与通知模块，保持原样暂不格式化
+src/controller/comment.controller.js
+src/router/comment.router.js
+src/service/comment.service.js
+src/service/notification.service.js

@@ -1,25 +1,23 @@
 /*
- * @Author: yolo
- * @Date: 2025-12-25 01:41:19
- * @LastEditors: yolo
- * @LastEditTime: 2026-01-01 00:36:24
- * @FilePath: /web/src/pages/client/Profile/index.tsx
- * @Description: 个人中心页
+ * @Description: 个人中心页（宽幅双卡片布局：顶部身份 Hero 卡片 + 底部账号与安全设置工作区）
  */
 
 import { Spin } from 'antd';
 import ProfileSidebar from './ProfileSidebar';
 import ProfileContent from './ProfileContent';
 import { useLocalLoading } from '@/hooks/useLocalLoading';
+import styles from './index.module.scss';
 
 const Profile = () => {
   const [loading, withLoading] = useLocalLoading();
 
   return (
-    <Spin spinning={loading} wrapperClassName="profile-container">
-      <ProfileSidebar withLoading={withLoading} />
-      <ProfileContent withLoading={withLoading} />
-    </Spin>
+    <div className={styles.profilePage}>
+      <Spin spinning={loading} wrapperClassName={styles.spinWrapper}>
+        <ProfileSidebar withLoading={withLoading} />
+        <ProfileContent withLoading={withLoading} />
+      </Spin>
+    </div>
   );
 };
 

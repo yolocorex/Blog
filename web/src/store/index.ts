@@ -5,6 +5,7 @@ import configReducer from './modules/theme';
 import userReducer from './modules/user';
 import navigationReducer from './modules/navigation';
 import draftReducer from './modules/draft';
+import notificationReducer from './modules/notification';
 
 export const store = configureStore({
   reducer: {
@@ -12,7 +13,8 @@ export const store = configureStore({
     theme: configReducer,
     userInfo: userReducer,
     navigation: navigationReducer,
-    draft: draftReducer
+    draft: draftReducer,
+    notification: notificationReducer
   }
 });
 

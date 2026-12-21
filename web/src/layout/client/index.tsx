@@ -17,9 +17,10 @@ import AuthorCard from '@/components/AuthorCard';
 import ArticleRankingList from '@/components/ArticleRankingList';
 import { useAppSelector } from '@/store/hooks';
 import Header from '@/components/Header';
+import AnnouncementBar from '@/components/AnnouncementBar';
+import BackToTop from '@/components/BackToTop';
 
 const ClientLayout = () => {
-  console.count('ClientMainLayout 渲染');
   useAutoCancelRequests();
   const hidden = useHeaderScroll();
 
@@ -34,9 +35,11 @@ const ClientLayout = () => {
     ) {
       return (
         <>
-          <nav className={`main-header ${hidden ? 'sticky' : ''}`}>
-            <CategoryNav direction={'horizontal'} />
-          </nav>
+          {categoryRoutes.length > 0 && (
+            <nav className={`main-header ${hidden ? 'sticky' : ''}`}>
+              <CategoryNav direction={'horizontal'} />
+            </nav>
+          )}
 
           <div className="main-content">
             {categoryRoutes.length > 0 && (
@@ -59,11 +62,9 @@ const ClientLayout = () => {
     }
 
     return (
-      <>
-        <div className="main-content" style={{ margin: '20px 20px 0' }}>
-          <Outlet />
-        </div>
-      </>
+      <div className="main-content main-content--single">
+        <Outlet />
+      </div>
     );
   };
 
@@ -73,7 +74,10 @@ const ClientLayout = () => {
         <Header />
       </header>
 
+      <AnnouncementBar />
+
       <main className="app-main">{renderLayout()}</main>
+      {!location.pathname.startsWith('/article/') && <BackToTop />}
     </div>
   );
 };

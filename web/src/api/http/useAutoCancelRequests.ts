@@ -9,7 +9,6 @@ export function useAutoCancelRequests() {
   const location = useLocation();
   useEffect(() => {
     return () => {
-      console.log('取消请求');
       cancelRequest.cancelPendingRequests();
     };
   }, [location]);

@@ -11,7 +11,12 @@ import type { AxiosRequestConfig, AxiosResponse } from 'axios';
 
 // 扩展 AxiosRequestConfig 类型
 export interface MyAxiosRequestConfig extends AxiosRequestConfig {
-  ignoreLoading?: boolean; // 是否触发全局 loading 加载状态，⭐️ 默认 true 不触发
+  /** 是否触发全局 loading 加载状态，默认 true 不触发 */
+  ignoreLoading?: boolean;
+  /** 认证类接口跳过 401 自动刷新，防止登录/登出/刷新陷入递归 */
+  skipAuthRefresh?: boolean;
+  /** 内部标记：单次请求 401 刷新重放仅允许执行一次 */
+  _retried?: boolean;
 }
 
 // http 请求方法类型

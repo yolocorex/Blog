@@ -1,7 +1,7 @@
 import type { CheckboxOptionType, SelectProps, UploadFile } from 'antd';
 import type { CheckboxGroupProps } from 'antd/es/checkbox';
 import type { RadioChangeEvent } from 'antd/lib/radio/interface';
-import dayjs from 'dayjs';
+import type dayjs from 'dayjs';
 
 // 日期选择器默认占位文本，根据选择器类型区分开始和结束日期的占位文本
 export const pickerPlaceholder = {
@@ -133,6 +133,7 @@ type TypeMap = {
     multiple?: boolean; // 是否支持多选文件，若配置不支持多选文件则默认不可批量上传文件（仅对上传表单项有效）。默认 false 只允许单个文件上传
     accept?: string; // 接受上传的文件类型
     maxCount?: number; // 限制上传数量。默认1，始终用最新上传的文件代替当前文件
+    maxSizeMB?: number; // 限制单张图片大小上限（单位 MB）
     listType?: 'picture-card' | 'picture-circle'; // 上传列表的内建样式。默认 picture-card 样式
     value?: UploadFile[];
   };

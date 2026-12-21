@@ -1,164 +1,151 @@
+/*
+ * @Description: 收藏领域服务（64-bit 雪花 ID、事务内销毁与 limit+1 游标覆盖索引查询）
+ */
+const { Op } = require('sequelize');
+
 const {
   article: Article,
   tag: Tag,
   category: Category,
   user: User,
-  favorite: Favorite,
-} = require('../model/index'); // 引入 index.js 中的 db 对象，包含所有模型
-
-const { Op } = require('sequelize');
+  favorite: Favorite
+} = require('../model/index');
+const { isValidEntityId } = require('../common/idGenerator');
+const { parseCursorLimit, buildCursorResult } = require('../common/pagination');
 
 class FavoriteService {
   /**
-   * @description: 收藏文章
-   * @param {*} articleIds 文章id数组
-   * @param {*} userId 操作用户id
-   * @param {*} transaction sequelize 事务对象
-   * @return {*}
+   * 批量收藏文章（唯一键冲突自动忽略，保证幂等）
+   *
+   * @param {string[]} articleIds 文章雪花 ID 数组
+   * @param {string} userId 操作用户雪花 ID
+   * @param {import('sequelize').Transaction} transaction Sequelize 事务对象
+   * @returns {Promise<void>}
    */
   async addArticleFavorite(articleIds, userId, transaction) {
     await Favorite.bulkCreate(
-      articleIds.map(articleId => ({
+      articleIds.map((articleId) => ({
         userId,
-        articleId,
+        articleId
       })),
       {
-        ignoreDuplicates: true, // 在批量插入数据时，如果遇到已存在（唯一键冲突）的记录，就自动跳过，不报错、不影响其他数据插入。
-        transaction,
-      },
+        ignoreDuplicates: true,
+        transaction
+      }
     );
   }
 
   /**
-   * @description: 取消收藏文章
-   * @param {*} articleIds 文章id数组
-   * @param {*} userId 操作用户id
-   * @param {*} transaction sequelize 事务对象
-   * @return {*}
+   * 批量取消收藏文章（在当前事务内原子执行）
+   *
+   * @param {string[]} articleIds 文章雪花 ID 数组
+   * @param {string} userId 操作用户雪花 ID
+   * @param {import('sequelize').Transaction} transaction Sequelize 事务对象
+   * @returns {Promise<number>} 受影响行数
    */
   async removeArticleFavorite(articleIds, userId, transaction) {
-    await Favorite.destroy(
-      {
-        where: {
-          userId,
-          articleId: {
-            [Op.in]: articleIds,
-          },
-        },
+    return Favorite.destroy({
+      where: {
+        userId,
+        articleId: { [Op.in]: articleIds }
       },
-      {
-        transaction,
-      },
-    );
+      transaction
+    });
   }
 
   /**
-   * @description: 查询已收藏文章
-   * @param {*} articleIds 文章id数组
-   * @param {*} userId 用户id
-   * @return {*}
+   * 查询用户已收藏的指定文章集合
+   *
+   * @param {string[]} articleIds 文章雪花 ID 数组
+   * @param {string} userId 用户雪花 ID
+   * @param {import('sequelize').Transaction} [transaction] 可选事务对象
+   * @returns {Promise<Array<{ articleId: string }>>}
    */
-  async findFavoritesByArticleId(articleIds, userId) {
-    const existing = await Favorite.findAll({
+  async findFavoritesByArticleId(articleIds, userId, transaction) {
+    const rows = await Favorite.findAll({
       where: { userId, articleId: articleIds },
       attributes: ['articleId'],
+      transaction
     });
-
-    return existing;
+    return rows.map((row) => row.get({ plain: true }));
   }
 
   /**
-   * @description: 滚动查询收藏文章列表
-   * @param {*} categoryId 文章分类ID
-   * @param {*} lastId 上次请求的最后一条ID
-   * @param {*} lastSortValue 上次的排序字段值
-   * @param {*} limit 单次滚动加载数量
-   * @param {*} userId 用户ID
-   * @return {*}
+   * 游标滚动查询当前用户收藏的文章列表（limit+1 精准计算 hasMore）
+   *
+   * @param {object} params 查询参数
+   * @param {string} [params.categoryId] 分类雪花 ID
+   * @param {string} [params.lastId] 上一页末尾收藏记录雪花 ID
+   * @param {string} [params.lastSortValue] 上一页末尾收藏时间
+   * @param {number|string} [params.limit=20] 单次条数（上限 100）
+   * @param {string} params.userId 当前用户雪花 ID
+   * @returns {Promise<{ list: object[], nextCursor: { lastId: string, lastSortValue: unknown } | null, hasMore: boolean }>}
    */
   async loadMoreFavoriteArticle({ categoryId, lastId, lastSortValue, limit, userId }) {
-    // 1. 构建查询条件对象
+    const safeLimit = parseCursorLimit(limit, 20);
     const whereFavorite = { userId };
-    // 如果有游标值（不是第一页请求）
+
     if (lastId && lastSortValue) {
       whereFavorite[Op.or] = [
+        { createdAt: { [Op.lt]: lastSortValue } },
         {
-          createdAt: {
-            [Op.lt]: lastSortValue, // 收藏时间小于游标时间
-          },
-        },
-        {
-          createdAt: lastSortValue, // 如果时间相同
-          id: {
-            [Op.lt]: lastId, // id 小于游标 id
-          },
-        },
+          createdAt: lastSortValue,
+          id: { [Op.lt]: String(lastId) }
+        }
       ];
     }
 
-    // 2. 执行数据库查询
-    const res = await Favorite.findAll({
+    const hasCategoryFilter = Boolean(categoryId && isValidEntityId(categoryId));
+
+    const rows = await Favorite.findAll({
       where: whereFavorite,
-      limit: parseInt(limit), // 转换为数字类型
+      limit: safeLimit + 1,
       include: [
         {
           model: Article,
-          where: categoryId ? { categoryId } : {}, // 如果有分类条件，添加分类过滤
+          where: hasCategoryFilter ? { categoryId: String(categoryId), status: 1 } : { status: 1 },
           as: 'article',
-          attributes: {
-            exclude: ['updatedAt', 'content'], // 不返回更新时间戳字段
-          },
+          required: true,
+          attributes: { exclude: ['updatedAt', 'content'] },
           include: [
             {
-              model: Tag, // 关联 Tag 模型
+              model: Tag,
               as: 'tags',
-              attributes: ['id', 'name'], // 只返回 id name 字段
-              through: { attributes: [] }, // 不返回中间表字段
+              attributes: ['id', 'name'],
+              through: { attributes: [] }
             },
             {
-              model: Category, // 关联 Tag 模型
+              model: Category,
               as: 'category',
-              attributes: ['id', 'name'], // 只返回 id name 字段
-              where: categoryId ? { id: categoryId } : {}, // 如果有传入 categoryId，则进行过滤
-              required: !!categoryId, // 有 categoryId 就 inner join，否则 left join
+              attributes: ['id', 'name'],
+              required: false
             },
             {
               model: User,
               as: 'user',
-              attributes: ['id', 'username'], // 只返回用户名和ID
-            },
-          ],
-        },
+              attributes: ['id', 'username']
+            }
+          ]
+        }
       ],
       order: [
-        ['createdAt', 'DESC'], // 按收藏时间倒序
-        ['id', 'DESC'], // 如果时间相同，按 id 倒序
-      ],
+        ['createdAt', 'DESC'],
+        ['id', 'DESC']
+      ]
     });
 
-    // 3. 计算下一次请求的游标值
-    let lastRecord = null;
-    if (res.length) {
-      lastRecord = res[res.length - 1];
-    }
-    const nextCursor = lastRecord
-      ? {
-          lastId: lastRecord.id, // 记录最后一条的ID
-          lastSortValue: lastRecord.createdAt, // 时间字符串
-        }
-      : null; // 如果没有数据了，返回null
-
-    return {
-      list: res,
-      nextCursor, // 下一次请求的游标
-      hasMore: res.length >= limit, // 是否还有更多数据
-    };
+    const plainRows = rows.map((row) => row.get({ plain: true }));
+    return buildCursorResult(plainRows, safeLimit, (lastRecord) => ({
+      lastId: String(lastRecord.id),
+      lastSortValue: lastRecord.createdAt
+    }));
   }
 
   /**
-   * @description: 查询收藏文章对应的所有分类
-   * @param {*} userId 用户id
-   * @return {*}
+   * 查询用户已收藏文章所涉及的所有分类（兼容 ONLY_FULL_GROUP_BY）
+   *
+   * @param {string} userId 用户雪花 ID
+   * @returns {Promise<Array<{ id: string, name: string }>>}
    */
   async findCategoriesByFavoriteId(userId) {
     const categories = await Category.findAll({
@@ -167,23 +154,24 @@ class FavoriteService {
         {
           model: Article,
           as: 'articles',
-          required: true, // INNER JOIN 只有同时满足关联条件的数据，才会被返回
+          required: true,
           attributes: [],
+          where: { status: 1 },
           include: [
             {
               model: Favorite,
               as: 'favorites',
-              required: true, // INNER JOIN 只有同时满足关联条件的数据，才会被返回
+              required: true,
               where: { userId },
-              attributes: [],
-            },
-          ],
-        },
+              attributes: []
+            }
+          ]
+        }
       ],
-      group: ['Category.id'],
+      group: ['category.id', 'category.name']
     });
 
-    return categories;
+    return categories.map((row) => row.get({ plain: true }));
   }
 }
 

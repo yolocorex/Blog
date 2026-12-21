@@ -1,0 +1,807 @@
+.dashboardShell {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* 顶部 Hero 指挥舱 */
+.heroBanner {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 24px;
+  overflow: hidden;
+  background:
+    radial-gradient(
+      circle at 96% 12%,
+      color-mix(in srgb, var(--yolo-accent) 16%, transparent),
+      transparent 46%
+    ),
+    radial-gradient(
+      circle at 8% 92%,
+      color-mix(in srgb, #6366f1 10%, transparent),
+      transparent 44%
+    ),
+    var(--yolo-card-bg);
+  border: 1px solid var(--yolo-border-color);
+  border-radius: var(--yolo-radius-lg);
+  box-shadow: var(--yolo-card-shadow);
+}
+
+.heroLeft {
+  position: relative;
+  z-index: 1;
+  min-width: 240px;
+}
+
+.heroTitleRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.heroTitle {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--yolo-text);
+  letter-spacing: -0.02em;
+}
+
+.heroSub {
+  margin: 6px 0 0;
+  font-size: 0.8125rem;
+  color: var(--yolo-text-secondary);
+}
+
+.heroControls {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+/* Sparkline KPI 卡片矩阵 */
+.kpiGrid {
+  display: grid;
+  gap: 14px;
+}
+
+.kpiGrid6 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.kpiGrid4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.kpiCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 15px 18px;
+  background: var(--yolo-card-bg);
+  border: 1px solid var(--yolo-border-color);
+  border-radius: var(--yolo-radius-lg);
+  box-shadow: var(--yolo-card-shadow);
+  transition:
+    transform 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+
+  &:hover {
+    border-color: var(--yolo-accent);
+    box-shadow: 0 8px 24px color-mix(in srgb, var(--yolo-accent) 12%, transparent);
+    transform: translateY(-2px);
+  }
+}
+
+.kpiClickable {
+  cursor: pointer;
+}
+
+.kpiHighlight {
+  border-color: color-mix(in srgb, #f59e0b 55%, var(--yolo-border-color));
+}
+
+.kpiTopRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.kpiIconBox {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  font-size: 18px;
+  background: var(--yolo-accent-soft);
+  border-radius: 10px;
+}
+
+.deltaPill {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  padding: 2px 8px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  border-radius: 999px;
+}
+
+.deltaUp {
+  color: #10b981;
+  background: color-mix(in srgb, #10b981 14%, transparent);
+}
+
+.deltaDown {
+  color: #ef4444;
+  background: color-mix(in srgb, #ef4444 14%, transparent);
+}
+
+.deltaFlat {
+  color: var(--yolo-text-secondary);
+  background: var(--yolo-bg);
+}
+
+.kpiBodyRow {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.kpiMeta {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.kpiLabel {
+  font-size: 0.8125rem;
+  color: var(--yolo-text-secondary);
+}
+
+.kpiValue {
+  font-size: 1.55rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  color: var(--yolo-text);
+}
+
+.kpiSub {
+  margin-top: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.75rem;
+  color: var(--yolo-text-secondary);
+  white-space: nowrap;
+}
+
+.sparkSvg {
+  flex: 0 0 88px;
+  width: 88px;
+  height: 30px;
+  overflow: visible;
+}
+
+/* Bento 网格布局 */
+.trendBentoGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  gap: 16px;
+}
+
+.twoColGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.panelCard {
+  display: flex;
+  flex-direction: column;
+  padding: 18px 20px;
+  background: var(--yolo-card-bg);
+  border: 1px solid var(--yolo-border-color);
+  border-radius: var(--yolo-radius-lg);
+  box-shadow: var(--yolo-card-shadow);
+}
+
+.panelHeader {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.panelTitle {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--yolo-text);
+}
+
+.panelHint {
+  font-size: 0.75rem;
+  color: var(--yolo-text-secondary);
+}
+
+/* GitHub 风格 12 周发布热力矩阵 */
+.heatmapWrap {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 14px;
+  justify-content: center;
+}
+
+.heatmapGrid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 6px;
+  padding: 12px;
+  background: var(--yolo-bg);
+  border: 1px solid var(--yolo-border-color);
+  border-radius: 12px;
+}
+
+.heatmapCol {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.heatCell {
+  display: block;
+  width: 100%;
+  min-width: 11px;
+  min-height: 11px;
+  aspect-ratio: 1;
+  border-radius: 4px;
+  transition: transform 0.14s ease;
+
+  &:hover {
+    transform: scale(1.18);
+  }
+}
+
+.heatLv0 {
+  background: color-mix(in srgb, var(--yolo-text-secondary) 14%, transparent);
+}
+
+.heatLv1 {
+  background: color-mix(in srgb, var(--yolo-accent) 28%, transparent);
+}
+
+.heatLv2 {
+  background: color-mix(in srgb, var(--yolo-accent) 52%, transparent);
+}
+
+.heatLv3 {
+  background: color-mix(in srgb, var(--yolo-accent) 76%, transparent);
+}
+
+.heatLv4 {
+  background: var(--yolo-accent);
+}
+
+.heatmapFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  color: var(--yolo-text-secondary);
+}
+
+.heatmapLegend {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+
+  .heatCell {
+    width: 11px;
+    height: 11px;
+    aspect-ratio: auto;
+  }
+}
+
+/* 超管治理待办胶囊带 */
+.governanceStrip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.govChip {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 14px;
+  font-size: 0.8125rem;
+  color: var(--yolo-text);
+  cursor: pointer;
+  background: var(--yolo-card-bg);
+  border: 1px solid var(--yolo-border-color);
+  border-radius: 999px;
+  box-shadow: var(--yolo-card-shadow);
+  transition:
+    border-color 0.16s ease,
+    transform 0.16s ease;
+
+  &:hover {
+    border-color: var(--yolo-accent);
+    transform: translateY(-1px);
+  }
+}
+
+.govChipAlert {
+  background: color-mix(in srgb, #f59e0b 8%, var(--yolo-card-bg));
+  border-color: color-mix(in srgb, #f59e0b 60%, var(--yolo-border-color));
+}
+
+.govSub {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--yolo-text-secondary);
+}
+
+/* 列表通用容器 */
+.listStack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pendingRow,
+.creatorRow,
+.auditRow,
+.actionableRow,
+.hotRow,
+.commentRow {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  background: var(--yolo-bg);
+  border: 1px solid var(--yolo-border-color);
+  border-radius: 10px;
+  transition: border-color 0.16s ease;
+}
+
+.pendingRow,
+.auditRow,
+.actionableRow,
+.hotRow,
+.commentRow {
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--yolo-accent);
+  }
+}
+
+.pendingBody {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pendingTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--yolo-text);
+  white-space: nowrap;
+}
+
+.pendingMeta {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 0.75rem;
+  color: var(--yolo-text-secondary);
+}
+
+.timeBadge {
+  flex: 0 0 auto;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--yolo-text-secondary);
+}
+
+/* 排名徽章与进度条 */
+.rankBadge {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--yolo-accent);
+  background: var(--yolo-accent-soft);
+  border-radius: 7px;
+}
+
+.rankGold {
+  color: #b45309;
+  background: color-mix(in srgb, #f59e0b 24%, transparent);
+}
+
+.rankSilver {
+  color: #475569;
+  background: color-mix(in srgb, #94a3b8 24%, transparent);
+}
+
+.rankBronze {
+  color: #9a3412;
+  background: color-mix(in srgb, #ea580c 20%, transparent);
+}
+
+.creatorInfo,
+.hotMain {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.creatorTop,
+.hotTopLine {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.84rem;
+  color: var(--yolo-text);
+}
+
+.creatorStats,
+.hotStats {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 10px;
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--yolo-text-secondary);
+}
+
+.barTrack {
+  width: 100%;
+  height: 5px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--yolo-text-secondary) 16%, transparent);
+  border-radius: 999px;
+}
+
+.barFill {
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    var(--yolo-accent),
+    color-mix(in srgb, var(--yolo-accent) 60%, #6366f1)
+  );
+  border-radius: 999px;
+}
+
+.hotTitle {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* 系统健康与审计 */
+.healthGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.healthMetric {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  font-size: 0.875rem;
+  color: var(--yolo-text);
+  background: var(--yolo-bg);
+  border: 1px solid var(--yolo-border-color);
+  border-radius: 10px;
+}
+
+.healthLabel {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 0.75rem;
+  color: var(--yolo-text-secondary);
+}
+
+.statusDot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.dotOk {
+  background: #10b981;
+  box-shadow: 0 0 0 3px color-mix(in srgb, #10b981 22%, transparent);
+}
+
+.dotErr {
+  background: #ef4444;
+  box-shadow: 0 0 0 3px color-mix(in srgb, #ef4444 22%, transparent);
+}
+
+.auditSummaryBar {
+  padding: 12px 14px;
+  margin-top: 12px;
+  background: var(--yolo-bg);
+  border: 1px solid var(--yolo-border-color);
+  border-radius: 10px;
+}
+
+.auditProgressWrap {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+
+.progressText {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--yolo-text);
+}
+
+.auditMainStat {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--yolo-text);
+}
+
+.auditOkIcon {
+  font-size: 16px;
+  color: #10b981;
+}
+
+.auditFailIcon {
+  font-size: 16px;
+  color: #ef4444;
+}
+
+.auditBody {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.auditTop {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.8125rem;
+  color: var(--yolo-text);
+
+  > span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.auditMeta {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 4px;
+  font-size: 0.72rem;
+  color: var(--yolo-text-secondary);
+}
+
+/* 创作者视图专属样式 */
+.creatorMiniGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.miniMetric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px;
+  text-align: center;
+  background: var(--yolo-bg);
+  border: 1px solid var(--yolo-border-color);
+  border-radius: 10px;
+
+  span {
+    font-size: 0.72rem;
+    color: var(--yolo-text-secondary);
+  }
+
+  strong {
+    font-size: 1rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--yolo-text);
+  }
+}
+
+.statusProgressBar {
+  display: flex;
+  gap: 3px;
+  width: 100%;
+  height: 10px;
+  overflow: hidden;
+  background: var(--yolo-bg);
+  border-radius: 999px;
+
+  > div {
+    height: 100%;
+    border-radius: 999px;
+  }
+}
+
+.statusLegendRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 10px;
+  font-size: 0.78rem;
+  color: var(--yolo-text-secondary);
+}
+
+.statusLegendItem {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+
+  strong {
+    color: var(--yolo-text);
+  }
+}
+
+.subSectionTitle {
+  margin: 14px 0 8px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--yolo-text-secondary);
+}
+
+.actionableRow {
+  flex-direction: column;
+  gap: 4px;
+  align-items: stretch;
+}
+
+.actionableTop {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.actionableTitle {
+  display: inline-flex;
+  flex: 1 1 auto;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--yolo-text);
+
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.actionableMeta {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.74rem;
+  color: var(--yolo-text-secondary);
+}
+
+.rejectReason {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 最新评论 */
+.commentRow {
+  align-items: flex-start;
+}
+
+.commentBody {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.commentMeta {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.75rem;
+  color: var(--yolo-text-secondary);
+}
+
+.commentAuthorLine {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.commentContent {
+  margin-top: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.8125rem;
+  color: var(--yolo-text);
+  white-space: nowrap;
+}
+
+@media (width <= 1200px) {
+  .kpiGrid6 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .kpiGrid4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .trendBentoGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (width <= 960px) {
+  .twoColGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .heroControls {
+    align-items: flex-start;
+  }
+
+  .creatorMiniGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (width <= 640px) {
+  .kpiGrid6,
+  .kpiGrid4,
+  .healthGrid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,59 +1,108 @@
+/*
+ * @Description: Redis v5 客户端管理（结构化配置免 URL 拼接、按需 Pub/Sub、有上限退避重连、全生命周期日志、带超时健康探测与优雅关闭）
+ */
 const { createClient } = require('redis');
 
-const redisConfig = {
-  url: `redis://:${process.env.REDIS_PASSWORD}@${process.env.REDIS_HOST}:${
-    process.env.REDIS_PORT || 6379
-  }`,
-  // 套接字连接配置
+const { getRedisConfig } = require('../config/index.js');
+const logger = require('../common/logger.js');
+const { withTimeout } = require('../common/withTimeout.js');
+
+const cfg = getRedisConfig();
+
+/**
+ * 结构化 Redis 连接选项（避免模板字符串拼接 URL：空密码不发空 AUTH，特殊字符密码无需转义）
+ */
+const redisOptions = {
   socket: {
-    // 连接超时时间（毫秒）
+    host: cfg.host,
+    port: cfg.port,
+    ...(cfg.tls ? { tls: true } : {}),
     connectTimeout: 10000,
-    // 重连策略函数
-    reconnectStrategy: retries => {
-      // 如果重试次数超过5次，抛出错误
-      if (retries > 5) return new Error('超过最大重连次数');
-      // 每次重试间隔 = 100ms * 已重试次数（指数退避）
-      return 100 * retries;
-    },
+    keepAlive: 5000,
+    /**
+     * 有上限指数退避重连策略（上限 5s，永不永久放弃，保障 Redis 瞬断后自动恢复）
+     *
+     * @param {number} retries 已重试次数
+     * @returns {number} 下次重连间隔毫秒数
+     */
+    reconnectStrategy: (retries) => Math.min(retries * 200, 5000)
   },
-  name: process.env.REDIS_NAME, // 连接名称
-  // 选择Redis数据库编号（0-15）
-  database: 0,
+  ...(cfg.username ? { username: cfg.username } : {}),
+  ...(cfg.password ? { password: cfg.password } : {}),
+  database: cfg.database,
+  name: cfg.name
 };
 
-// 创建 Redis 客户端
-const redisClient = createClient(redisConfig);
+/**
+ * 为客户端绑定全生命周期结构化日志
+ *
+ * @param {import('redis').RedisClientType} client Redis 客户端
+ * @param {string} role 客户端角色标识
+ */
+function bindLifecycleLogs(client, role) {
+  client.on('connect', () => logger.info({ role }, 'redis_connecting'));
+  client.on('ready', () => logger.info({ role }, 'redis_ready'));
+  client.on('reconnecting', () => logger.warn({ role }, 'redis_reconnecting'));
+  client.on('end', () => logger.warn({ role }, 'redis_connection_closed'));
+  client.on('error', (err) => logger.error({ role, err: err?.message }, 'redis_client_error'));
+}
 
-// 错误监听
-redisClient.on('error', err => {
-  console.error('❌ Redis 连接错误:', err);
-});
+const redisClient = createClient(redisOptions);
+bindLifecycleLogs(redisClient, 'main');
 
-let pubClient;
-let subClient;
+let pubClient = null;
+let subClient = null;
 
+/**
+ * 启动期建立 Redis 主连接；仅在评论/通知模块启用时才额外建立 Pub/Sub 连接，常态仅 1 条长连接
+ *
+ * @returns {Promise<{ pubClient: import('redis').RedisClientType | null, subClient: import('redis').RedisClientType | null }>}
+ */
 async function connectRedis() {
-  // 创建发布和订阅客户端实例
-  pubClient = createClient(redisConfig);
-  subClient = pubClient.duplicate();
+  await redisClient.connect();
 
-  pubClient.on('error', err => console.error('❌ Redis pubClient error:', err));
-  subClient.on('error', err => console.error('❌ Redis subClient error:', err));
-
-  try {
-    await redisClient.connect();
-    console.log('✅ Redis 主客户端连接成功');
-
+  if (cfg.enablePubSub) {
+    pubClient = createClient(redisOptions);
+    subClient = pubClient.duplicate();
+    bindLifecycleLogs(pubClient, 'pub');
+    bindLifecycleLogs(subClient, 'sub');
     await pubClient.connect();
-    console.log('✅ Redis 发布客户端连接成功');
-
     await subClient.connect();
-    console.log('✅ Redis 订阅客户端连接成功');
-  } catch (err) {
-    console.log('❌', err);
   }
 
   return { pubClient, subClient };
 }
 
-module.exports = { connectRedis, redisClient };
+/**
+ * Redis 健康探测（PING + 硬超时 + 延迟统计）
+ *
+ * @param {number} [timeoutMs=2500] 超时毫秒数
+ * @returns {Promise<{ status: 'UP' | 'DOWN', latencyMs: number }>}
+ */
+async function checkRedisHealth(timeoutMs = 2500) {
+  const startedAt = Date.now();
+  try {
+    const pong = await withTimeout(redisClient.ping(), timeoutMs);
+    return { status: pong === 'PONG' ? 'UP' : 'DOWN', latencyMs: Date.now() - startedAt };
+  } catch {
+    return { status: 'DOWN', latencyMs: Date.now() - startedAt };
+  }
+}
+
+/**
+ * 优雅关闭所有 Redis 客户端连接（用于 SIGINT / SIGTERM 停机）
+ *
+ * @returns {Promise<void>}
+ */
+async function closeRedis() {
+  const clients = [subClient, pubClient, redisClient].filter((c) => c && c.isOpen);
+  await Promise.allSettled(clients.map((client) => client.quit()));
+}
+
+module.exports = {
+  connectRedis,
+  closeRedis,
+  checkRedisHealth,
+  redisClient,
+  redisOptions
+};

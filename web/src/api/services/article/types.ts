@@ -1,4 +1,5 @@
 import type {
+  EntityId,
   ArticleSearchParams,
   ArticleSearchResult,
   ViewArticleDetailResult
@@ -21,21 +22,21 @@ export interface GetArticleList {
 
 export interface ViewArticleDetail {
   Request: {
-    articleId: string; // 文章 id
-    userId: number | null; // 用户 id
+    articleId: EntityId; // 文章雪花 ID
+    userId?: EntityId | null; // 已弃用：服务端仅从鉴权上下文读取身份
   };
   Response: ViewArticleDetailResult;
 }
 
 export interface ViewReport {
   Request: {
-    articleId: string; // 文章 id（路径参数，无请求体）
+    articleId: EntityId; // 文章雪花 ID（路径参数）
   };
 }
 
 export interface ToggleArticleFavorite {
   Request: {
-    articleIds: number[];
+    articleIds: EntityId[];
     action: 'add' | 'remove';
   };
 }
@@ -45,16 +46,19 @@ export interface GetArticles {
     pageNum: number;
     pageSize: number;
     keyword?: string;
-    tagId?: number;
-    categoryId?: number;
+    tagId?: EntityId;
+    categoryId?: EntityId;
     author?: string;
+    status?: number;
+    isTop?: boolean;
     sort?: 'new' | 'hot';
     publishTimeRange?: string;
-    flag?: boolean;
   };
   Response: {
     list: ArticleSearchResult['list'];
     total: number;
+    pageNum?: number;
+    pageSize?: number;
   };
 }
 
@@ -64,5 +68,19 @@ export interface UploadImage {
   Request: FormData;
   Response: {
     imageUrls: string[];
+  };
+}
+
+export interface ReviewArticle {
+  Request: {
+    action: 'approve' | 'reject';
+    remark?: string;
+  };
+  Response: {
+    id: EntityId;
+    status: number;
+    reviewRemark: string | null;
+    reviewedBy: EntityId;
+    reviewedAt: string;
   };
 }

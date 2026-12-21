@@ -43,5 +43,9 @@ export class Utils {
     document.body.appendChild(a);
     a.click();
     a.remove();
+    // 延迟释放 ObjectURL，兼顾浏览器触发下载并避免内存泄漏
+    window.setTimeout(() => {
+      window.URL.revokeObjectURL(url);
+    }, 1000);
   }
 }

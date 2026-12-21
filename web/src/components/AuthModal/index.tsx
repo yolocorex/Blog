@@ -18,7 +18,6 @@ interface ModalProps {
 }
 
 const AuthModal = ({ open, handleCancel }: ModalProps) => {
-  console.log('登录/注册页面');
   const [mode, setMode] = useState('login'); // 'login' | 'register' | 'reset'
 
   /**
@@ -34,7 +33,7 @@ const AuthModal = ({ open, handleCancel }: ModalProps) => {
     <>
       <Modal
         title={mode === 'login' ? '登录' : mode === 'register' ? '注册' : '重置密码'}
-        width={400}
+        width="min(400px, calc(100vw - 24px))"
         classNames={{
           content: 'auth-modal',
           header: 'auth-modal-header',

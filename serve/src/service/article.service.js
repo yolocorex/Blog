@@ -1,49 +1,102 @@
+/*
+ * @Description: 文章领域服务（64-bit 雪花 ID、列表禁查 MEDIUMTEXT、作者/标签下推分页、limit+1 游标与字数统计）
+ */
 const { Sequelize, Op } = require('sequelize');
 
 const {
   article: Article,
   tag: Tag,
   category: Category,
-  comment: Comment,
   user: User,
   favorite: Favorite,
-} = require('../model/index'); // 引入 index.js 中的 db 对象，包含所有模型
+  articleTag: ArticleTag,
+  comment: Comment,
+  notification: Notification
+} = require('../model/index');
+const { yyyymmddToDateTime } = require('../utils/index');
+const { isValidEntityId } = require('../common/idGenerator');
+const { parsePagination, parseCursorLimit, buildCursorResult } = require('../common/pagination');
+const notificationService = require('./notification.service');
 
-const { deleteGitHubImage, yyyymmddToDateTime } = require('../utils/index');
+/**
+ * 统计 Markdown 正文有效字数（剔除空白字符，供阅读时长估算）
+ *
+ * @param {string} [content=''] Markdown 原文
+ * @returns {number} 有效字数
+ */
+function countMarkdownWords(content = '') {
+  if (typeof content !== 'string') return 0;
+  return content.replace(/\s+/g, '').length;
+}
 
 class ArticleService {
   /**
-   * @description: 查询文章信息（根据文章标题和当前用户的id查询除当前文章id之外的数据）
-   * @param {*} id 文章id
-   * @param {*} userId 当前用户id
-   * @param {*} title 文章标题
-   * @return {*}
+   * 根据文章 ID 查询基础归属信息（用于权限校验与更新前查旧封面）
+   *
+   * @param {string} id 文章雪花 ID
+   * @param {import('sequelize').Transaction} [transaction] 可选事务对象
+   * @returns {Promise<{ id: string, userId: string, coverImage: string, status: number, publishedAt: string|null } | null>}
    */
-  async getArticleInfo({ id, userId, title }) {
-    const whereOpt = {
-      title,
-      userId,
-    };
-    if (id) whereOpt.id = { [Op.ne]: id };
-    const res = await Article.findOne({
-      attributes: ['id', 'title'],
-      where: whereOpt,
+  async getArticleOwnerById(id, transaction) {
+    const res = await Article.findByPk(id, {
+      attributes: ['id', 'userId', 'coverImage', 'status', 'publishedAt'],
+      transaction
     });
-    return res ? res.dataValues : null;
+    return res ? res.get({ plain: true }) : null;
   }
 
   /**
-   * @description: 分页查询文章列表
-   * @param {*} categoryId 文章id
-   * @param {*} keyword 查询关键字
-   * @param {*} tag 标签名
-   * @param {*} userId 当前用户id
-   * @param {*} username 用户名
-   * @param {*} publishTimeRange 文章发布时间区间
-   * @param {*} sort 返回数据排序规则
-   * @param {*} pageNum 页数
-   * @param {*} pageSize 每页数据量
-   * @return {*}
+   * 批量查询文章归属信息（用于删除前校验普通管理员归属权）
+   *
+   * @param {string[]} ids 文章雪花 ID 数组
+   * @param {import('sequelize').Transaction} [transaction] 可选事务对象
+   * @returns {Promise<Array<{ id: string, userId: string }>>}
+   */
+  async findArticlesOwners(ids, transaction) {
+    const rows = await Article.findAll({
+      where: { id: ids },
+      attributes: ['id', 'userId'],
+      transaction
+    });
+    return rows.map((row) => row.get({ plain: true }));
+  }
+
+  /**
+   * 查询指定作者名下是否存在除当前文章外的同名文章
+   *
+   * @param {object} params 查询条件
+   * @param {string} [params.id] 需排除的文章 ID
+   * @param {string} params.userId 作者 ID
+   * @param {string} params.title 文章标题
+   * @returns {Promise<{ id: string, title: string } | null>}
+   */
+  async getArticleInfo({ id, userId, title }) {
+    const whereOpt = { title, userId };
+    if (id) whereOpt.id = { [Op.ne]: id };
+
+    const res = await Article.findOne({
+      attributes: ['id', 'title'],
+      where: whereOpt
+    });
+    return res ? res.get({ plain: true }) : null;
+  }
+
+  /**
+   * 高性能分页查询文章列表（作者条件下推第 1 步分页、EXISTS 过滤标签、空 ID 短路、列表禁查 content、并行 COUNT）
+   *
+   * @param {object} params 查询参数
+   * @param {string} [params.categoryId] 分类雪花 ID（'0' 表示未分类）
+   * @param {string} [params.keyword] 标题/摘要搜索关键词
+   * @param {string} [params.tagId] 标签雪花 ID
+   * @param {string} [params.publishTimeRange] 发布起止日期 YYYYMMDD,YYYYMMDD
+   * @param {string} [params.userId] 强制过滤的作者雪花 ID
+   * @param {string} [params.username] 作者名模糊筛选（仅超管）
+   * @param {number} [params.status] 文章状态（0 草稿 / 1 已发布 / 2 归档）
+   * @param {boolean} [params.isTop] 是否置顶
+   * @param {'new'|'hot'} [params.sort='new'] 排序方式
+   * @param {number|string} [params.pageNum=1] 页码
+   * @param {number|string} [params.pageSize=10] 每页条数（上限 100）
+   * @returns {Promise<{ list: object[], total: number, pageNum: number, pageSize: number }>}
    */
   async findArticle({
     categoryId,
@@ -52,603 +105,604 @@ class ArticleService {
     publishTimeRange,
     userId,
     username,
-    sort,
+    status,
+    isTop,
+    sort = 'new',
     pageNum,
-    pageSize,
+    pageSize
   }) {
-    // 1️⃣ 构建查询条件
-    let articleOrder = [['createdAt', 'DESC']];
-    // 根据浏览量排序
-    if (sort === 'hot') articleOrder = [['viewCount', 'DESC']];
+    const pagination = parsePagination({ pageNum, pageSize });
+    const articleOrder =
+      sort === 'hot'
+        ? [
+            ['viewCount', 'DESC'],
+            ['id', 'DESC']
+          ]
+        : [
+            ['isTop', 'DESC'],
+            ['createdAt', 'DESC'],
+            ['id', 'DESC']
+          ];
 
     const andConditions = [];
+    const replacements = {};
+
+    // 下推作者过滤到第 1 步，根治旧版分页条数不足与总数不匹配问题
+    if (userId) {
+      andConditions.push({ userId });
+    }
+    if (status !== undefined && status !== '') {
+      andConditions.push({ status: Number(status) });
+    }
+    if (isTop !== undefined && isTop !== '') {
+      andConditions.push({ isTop: Boolean(Number(isTop) || isTop === true || isTop === 'true') });
+    }
+
     if (keyword) {
-      // 关键字条件（OR）
+      // 列表搜索优先命中 title 与 summary，避免全表扫描 MEDIUMTEXT 正文
       andConditions.push({
         [Op.or]: {
-          title: {
-            [Op.like]: `%${keyword}%`,
-          },
-          content: {
-            [Op.like]: `%${keyword}%`,
-          },
-        },
+          title: { [Op.like]: `%${keyword}%` },
+          summary: { [Op.like]: `%${keyword}%` }
+        }
       });
     }
-    // 分类条件
-    if (categoryId && categoryId * 1 > 0) andConditions.push({ categoryId });
-    if (categoryId && categoryId * 1 === 0) andConditions.push({ categoryId: { [Op.is]: null } });
 
-    // 文章发布起止时间
-    if (publishTimeRange) {
-      const [start, end] = publishTimeRange.split(',') || [];
-      if (start && end) {
-        andConditions.push({
-          createdAt: {
-            [Op.between]: [yyyymmddToDateTime(start), yyyymmddToDateTime(end, true)],
-          },
-        });
-      } else if (start) {
-        andConditions.push({
-          createdAt: {
-            [Op.gte]: yyyymmddToDateTime(start), // 大于等于开始时间
-          },
-        });
-      } else if (end) {
-        andConditions.push({
-          createdAt: {
-            [Op.lte]: yyyymmddToDateTime(end, true), // 小于等于结束时间
-          },
-        });
+    if (categoryId !== undefined && categoryId !== null && categoryId !== '') {
+      if (String(categoryId) === '0') {
+        andConditions.push({ categoryId: { [Op.is]: null } });
+      } else {
+        andConditions.push({ categoryId: String(categoryId) });
       }
     }
 
-    // 2️⃣ 第一步：查询符合条件的文章 ID（分页）
-    const articleIdRows = await Article.findAll({
-      attributes: ['id'], // 只查询文章的 id，用于分页
-      where: {
-        [Op.and]: andConditions, // 上面构建的查询条件
-      },
-      include: tagId
-        ? [
-            {
-              model: Tag,
-              as: 'tags',
-              attributes: [],
-              through: { attributes: [] }, // 不返回中间表字段
-              where: tagId ? { id: tagId } : {}, // 如果有 tagId，进行过滤
-              required: true, // INNER JOIN
-            },
-          ]
-        : [],
-      limit: pageSize * 1, // 每页数量
-      offset: (pageNum - 1) * pageSize, // 分页偏移量
-      order: articleOrder, // 排序规则，按发布时间降序
-      subQuery: false, // 防止在分页查询时被 JOIN 的行数污染
-    });
+    if (publishTimeRange) {
+      const [start, end] = String(publishTimeRange).split(',');
+      if (start && end) {
+        andConditions.push({
+          createdAt: {
+            [Op.between]: [yyyymmddToDateTime(start.trim()), yyyymmddToDateTime(end.trim(), true)]
+          }
+        });
+      } else if (start) {
+        andConditions.push({ createdAt: { [Op.gte]: yyyymmddToDateTime(start.trim()) } });
+      } else if (end) {
+        andConditions.push({ createdAt: { [Op.lte]: yyyymmddToDateTime(end.trim(), true) } });
+      }
+    }
 
-    // 获取查询到的文章 ID
-    const articleIds = articleIdRows.map(a => a.id);
+    // 使用参数化 EXISTS 过滤标签，避免多对多 JOIN 引起分页行膨胀
+    if (tagId && isValidEntityId(tagId)) {
+      replacements.filterTagId = String(tagId);
+      andConditions.push(
+        Sequelize.literal(
+          'EXISTS (SELECT 1 FROM article_tags at WHERE at.article_id = article.id AND at.tag_id = :filterTagId)'
+        )
+      );
+    }
 
-    // 3️⃣ 第二步：根据文章 ID 查询文章详情，并返回标签、分类和作者信息
+    const userFilterInclude = username
+      ? [
+          {
+            model: User,
+            as: 'user',
+            attributes: [],
+            where: { username: { [Op.like]: `%${username}%` } },
+            required: true,
+            paranoid: false
+          }
+        ]
+      : [];
+
+    const whereClause = andConditions.length ? { [Op.and]: andConditions } : {};
+
+    // 并行执行第 1 步 ID 分页与总条数统计
+    const [articleIdRows, total] = await Promise.all([
+      Article.findAll({
+        attributes: ['id'],
+        where: whereClause,
+        replacements,
+        include: userFilterInclude,
+        limit: pagination.limit,
+        offset: pagination.offset,
+        order: articleOrder,
+        subQuery: false
+      }),
+      Article.count({
+        where: whereClause,
+        replacements,
+        include: userFilterInclude,
+        distinct: true
+      })
+    ]);
+
+    const articleIds = articleIdRows.map((a) => a.id);
+    // 空页短路：避免发起无意义的 IN () 查询
+    if (articleIds.length === 0) {
+      return {
+        list: [],
+        total,
+        pageNum: pagination.pageNum,
+        pageSize: pagination.pageSize
+      };
+    }
+
+    // 第 2 步按精准 ID 集合加载元数据（严禁加载 MEDIUMTEXT content 正文）
     const rows = await Article.findAll({
-      where: {
-        id: articleIds,
-
-        ...(userId && {
-          '$user.id$': userId,
-        }),
-
-        ...(username && {
-          '$user.username$': {
-            [Op.like]: `%${username}%`,
-          },
-        }),
-      },
+      where: { id: articleIds },
+      attributes: { exclude: ['content'] },
       include: [
         {
           model: Tag,
           as: 'tags',
-          attributes: ['id', 'name'], // 返回标签的 id 和 name
-          through: { attributes: [] }, // 不返回中间表字段
-          required: false, // LEFT JOIN
+          attributes: ['id', 'name'],
+          through: { attributes: [] },
+          required: false
         },
         {
           model: Category,
           as: 'category',
-          attributes: ['id', 'name'], // 返回分类的 id 和 name
+          attributes: ['id', 'name'],
+          required: false
         },
         {
           model: User,
           as: 'user',
-          attributes: ['id', 'username', 'deletedAt'], // 返回作者的 id 和 username
-          paranoid: false, // ⭐ 查出被软删除用户
-          required: false, // LEFT JOIN
-        },
+          attributes: ['id', 'username', 'deletedAt'],
+          paranoid: false,
+          required: false
+        }
       ],
-      order: articleOrder, // 排序规则，按发布时间降序
-    });
-
-    const include = [];
-    if (userId || username) {
-      include.push({
-        model: User,
-        as: 'user',
-        attributes: [],
-        where: {
-          ...(userId && { id: userId }),
-          ...(username && {
-            username: { [Op.like]: `%${username}%` },
-          }),
-        },
-        required: true, // ⭐ 必须 INNER JOIN
-        paranoid: false,
-      });
-    }
-
-    if (tagId) {
-      include.push({
-        model: Tag,
-        as: 'tags',
-        attributes: [],
-        through: { attributes: [] },
-        where: { id: tagId },
-        required: true, // INNER JOIN
-      });
-    }
-
-    // 4️⃣ 第三步：统计符合条件的文章总数（用于分页）
-    const count = await Article.count({
-      where: {
-        [Op.and]: andConditions,
-      },
-      include,
-      distinct: true, // 去重，避免重复计数
+      order: articleOrder
     });
 
     return {
-      list: rows, // 返回文章列表
-      total: count, // 返回总数
+      list: rows.map((row) => row.get({ plain: true })),
+      total,
+      pageNum: pagination.pageNum,
+      pageSize: pagination.pageSize
     };
   }
 
   /**
-   * @description: 滚动查询文章列表
-   * @param {*} keyword 查询关键字
-   * @param {*} tagId 标签id字符串
-   * @param {*} categoryId 分类id
-   * @param {*} lastId 上次查询的最后一条数据的id
-   * @param {*} lastSortValue 如果是按发布时间查询，lastSortValue为上次查询最后一条数据的发布时间；如果是按浏览量则是最后一条数据的浏览量
-   * @param {*} limit 每次滚动查询数量
-   * @param {*} sort 排序方式 默认根据发布时间降序
-   * @return {*}
+   * 前台公开文章游标滚动查询（仅查已发布 status=1、limit+1 精准判定 hasMore、参数化标签过滤）
+   *
+   * @param {object} params 游标查询参数
+   * @returns {Promise<{ list: object[], nextCursor: { lastId: string, lastSortValue: unknown } | null, hasMore: boolean }>}
    */
-  async loadMoreArticle({ keyword, tagId, categoryId, lastId, lastSortValue, limit, sort }) {
-    // 1. 定义排序规则映射表
-    const orderMap = {
-      new: [
-        ['createdAt', 'DESC'],
-        ['id', 'DESC'],
-      ], // 第一排序规则：按发布时间降序. 第二排序规则：按ID降序
-      hot: [
-        ['viewCount', 'DESC'],
-        ['id', 'DESC'],
-      ], // 第一排序规则：按文章浏览量降序. 第二排序规则：按ID降序
-    };
-    // 根据sort参数选择排序规则，默认用createdAt
-    const order = orderMap[sort];
+  async loadMoreArticle({
+    keyword,
+    tagId,
+    categoryId,
+    lastId,
+    lastSortValue,
+    limit,
+    sort = 'new'
+  }) {
+    const safeLimit = parseCursorLimit(limit, 20);
+    const order =
+      sort === 'hot'
+        ? [
+            ['viewCount', 'DESC'],
+            ['id', 'DESC']
+          ]
+        : [
+            ['createdAt', 'DESC'],
+            ['id', 'DESC']
+          ];
 
-    // 2. 构建查询条件对象
-    const andConditions = [];
+    const andConditions = [{ status: 1 }];
+    const replacements = {};
+
     if (keyword) {
-      // 关键字条件（OR）
       andConditions.push({
         [Op.or]: {
-          title: {
-            [Op.like]: `%${keyword}%`,
-          },
-          content: {
-            [Op.like]: `%${keyword}%`,
-          },
-        },
+          title: { [Op.like]: `%${keyword}%` },
+          summary: { [Op.like]: `%${keyword}%` }
+        }
       });
     }
-    // 分类条件
-    if (categoryId) andConditions.push({ categoryId });
-    // 如果有游标值（不是第一页请求）
-    if (lastId && lastSortValue) {
-      // 确定当前排序字段（createdAt或viewCount）
+
+    if (categoryId && isValidEntityId(categoryId)) {
+      andConditions.push({ categoryId: String(categoryId) });
+    }
+
+    if (lastId && lastSortValue !== undefined && lastSortValue !== '') {
       const sortField = sort === 'new' ? 'createdAt' : 'viewCount';
-      const sortValue = sort === 'new' ? lastSortValue : parseInt(lastSortValue);
+      const sortValue = sort === 'new' ? lastSortValue : Number.parseInt(lastSortValue, 10);
 
       andConditions.push({
         [Op.or]: [
-          // 条件1：排序字段值更小的记录
           { [sortField]: { [Op.lt]: sortValue } },
-          // 条件2：排序字段值相同但ID更小的记录
           {
-            [Op.and]: [{ [sortField]: sortValue }, { id: { [Op.lt]: lastId } }],
-          },
-        ],
-      });
-    }
-    // 标签条件（存在多个标签id时，查询包含其中任意一个标签的文章）
-    if (tagId) {
-      andConditions.push({
-        [Op.and]: Sequelize.literal(`
-          EXISTS (
-            SELECT 1
-            FROM article_tags at
-            WHERE at.article_id = Article.id
-              AND at.tag_id IN (${String(tagId)})
-          )
-        `),
+            [Op.and]: [{ [sortField]: sortValue }, { id: { [Op.lt]: String(lastId) } }]
+          }
+        ]
       });
     }
 
-    // 3. 执行数据库查询
-    const res = await Article.findAll({
-      where: { [Op.and]: andConditions }, // 上文构建的查询条件
-      limit: parseInt(limit), // 转换为数字类型
-      attributes: {
-        exclude: ['updatedAt', 'content'], // 不返回更新时间戳字段
-      },
-      order, // 排序规则
+    if (tagId) {
+      const parsedTagIds = String(tagId)
+        .split(',')
+        .map((v) => v.trim())
+        .filter(isValidEntityId);
+
+      if (parsedTagIds.length > 0) {
+        replacements.tagIds = parsedTagIds;
+        andConditions.push(
+          Sequelize.literal(
+            'EXISTS (SELECT 1 FROM article_tags at WHERE at.article_id = article.id AND at.tag_id IN (:tagIds))'
+          )
+        );
+      }
+    }
+
+    // 查 safeLimit + 1 条以精准计算 hasMore
+    const rows = await Article.findAll({
+      where: { [Op.and]: andConditions },
+      replacements,
+      limit: safeLimit + 1,
+      attributes: { exclude: ['updatedAt', 'content'] },
+      order,
       include: [
         {
-          model: Tag, // 关联 Tag 模型
+          model: Tag,
           as: 'tags',
-          attributes: ['id', 'name'], // 只返回 id name 字段
-          through: { attributes: [] }, // 不返回中间表字段
+          attributes: ['id', 'name'],
+          through: { attributes: [] }
         },
         {
-          model: Category, // 关联 Tag 模型
+          model: Category,
           as: 'category',
-          attributes: ['id', 'name'], // 只返回 id name 字段
-          where: categoryId ? { id: categoryId } : {}, // 如果有传入 categoryId，则进行过滤
-          required: !!categoryId, // 有 categoryId 就 inner join，否则 left join
+          attributes: ['id', 'name'],
+          required: false
         },
         {
           model: User,
           as: 'user',
-          attributes: ['id', 'username'], // 只返回用户名和ID
-        },
-      ],
+          attributes: ['id', 'username']
+        }
+      ]
     });
 
-    // 4. 计算下一次请求的游标值
-    let lastRecord = null;
-    if (res.length) {
-      lastRecord = res[res.length - 1];
-    }
-    const nextCursor = lastRecord
-      ? {
-          lastId: lastRecord.id, // 记录最后一条的ID
-          // 根据当前排序方式返回对应的字段值
-          lastSortValue:
-            sort === 'new'
-              ? lastRecord.createdAt // 时间字符串
-              : lastRecord.viewCount, // 直接返回浏览量
-        }
-      : null; // 如果没有数据了，返回null
-
-    return {
-      list: res,
-      nextCursor, // 下一次请求的游标
-      hasMore: res.length >= limit, // 是否还有更多数据
-    };
+    const plainRows = rows.map((row) => row.get({ plain: true }));
+    return buildCursorResult(plainRows, safeLimit, (lastRecord) => ({
+      lastId: String(lastRecord.id),
+      lastSortValue: sort === 'new' ? lastRecord.createdAt : lastRecord.viewCount
+    }));
   }
 
   /**
-   * @description: 查询文章详情
-   * @param {*} id 文章id
-   * @param {*} userId 用户id
-   * @return {*}
+   * 查询单篇文章详情（仅 status=1 对公众可见，草稿/归档仅作者本人或超管可预览）
+   *
+   * @param {string} id 文章雪花 ID
+   * @param {string|null} [userId] 当前登录用户 ID（来自可选鉴权）
+   * @param {number|null} [role] 当前登录用户角色
+   * @returns {Promise<object|null>} 文章详情纯对象
    */
-  async findOneArticle(id, userId) {
+  async findOneArticle(id, userId = null, role = null) {
     const res = await Article.findOne({
-      where: {
-        id,
-      },
-      attributes: {
-        exclude: ['summary', 'coverImage', 'updatedAt'], // 不返回更新时间戳字段
-      },
+      where: { id },
+      attributes: { exclude: ['updatedAt'] },
       include: [
         {
-          model: Tag, // 关联 Tag 模型
+          model: Tag,
           as: 'tags',
-          attributes: ['id', 'name'], // 只返回 id name 字段
-          through: { attributes: [] }, // 不返回中间表字段
+          attributes: ['id', 'name'],
+          through: { attributes: [] }
         },
         {
-          model: Category, // 关联 Category 模型
+          model: Category,
           as: 'category',
-          attributes: ['id', 'name'], // 只返回 id name 字段
+          attributes: ['id', 'name']
         },
         {
           model: User,
           as: 'user',
-          attributes: ['id', 'username', 'avatar'], // 只返回用户名和ID
-        },
+          attributes: ['id', 'username', 'avatar']
+        }
       ].concat(
-        // 未登录无需关联查询文章收藏信息
         userId
           ? [
               {
                 model: Favorite,
                 as: 'favorites',
-                where: { userId }, // 只查当前用户的收藏记录
-                required: false, // left join，防止没有收藏也能返回文章 即使用户未收藏，也返回文章信息
-                attributes: ['id'], // 只返回收藏id
-              },
+                where: { userId },
+                required: false,
+                attributes: ['id']
+              }
             ]
-          : [],
-      ),
+          : []
+      )
     });
 
-    if (res) {
-      // 把 Sequelize 模型实例转换成一个普通的 JavaScript 对象，方便直接拿数据做逻辑处理
-      return res.get({ plain: true });
-    } else {
+    if (!res) return null;
+
+    const plain = res.get({ plain: true });
+    // 非发布态文章仅允许原作者或超级管理员查看
+    if (plain.status !== 1 && role !== 1 && String(userId || '') !== String(plain.userId || '')) {
       return null;
     }
+
+    return plain;
   }
 
   /**
-   * @description: 文章阅读量上报（literal 生成 view_count = view_count + 1，SQL 层原子自增，避免并发读改写丢计数）
-   * @param {*} id 文章id
-   * @return {*} 影响行数大于 0 返回 true，文章不存在返回 false
+   * SQL 层原子自增文章浏览量（避免并发读-改-写丢计数）
+   *
+   * @param {string} id 文章雪花 ID
+   * @returns {Promise<boolean>} 文章存在且自增成功返回 true
    */
   async reportArticleView(id) {
     const res = await Article.update(
-      {
-        viewCount: Sequelize.literal('`view_count` + 1'),
-      },
-      {
-        where: { id },
-      },
+      { viewCount: Sequelize.literal('`view_count` + 1') },
+      { where: { id, status: 1 } }
     );
-    return res[0] > 0 ? true : false;
+    return res[0] > 0;
   }
 
   /**
-   * @description: 查询文章的评论
-   * @param {*} ids 文章id数组
-   * @param {*} transaction sequelize 事务对象
-   * @return {*}
-   */
-  async findComment(ids, transaction) {
-    const res = await Comment.findAll({
-      where: {
-        articleId: ids,
-        [Op.or]: {
-          notice: false, // 只查询未读评论
-          hide: false, // 只查询未隐藏的评论
-        },
-      },
-      raw: true, // 返回纯JavaScript对象
-      lock: true, // 锁定表，防止其他事务修改
-      transaction,
-    });
-
-    return res;
-  }
-
-  /**
-   * @description: 删除文章的评论（支持删除单篇文章和多篇文章的评论）
-   * @param {*} ids 文章id数组
-   * @param {*} transaction sequelize 事务对象
-   * @return {*}
-   */
-  async removeComment(ids, transaction) {
-    const res = await Comment.destroy({
-      where: {
-        entityId: {
-          [Op.in]: ids,
-        },
-        entityType: 'post',
-      },
-      force: true, // 彻底删除评论及其回复，跳过软删除
-      paranoid: false, // 忽略软删除过滤规则（即使已被软删除也能删除）
-      lock: true, // 锁定表，防止其他事务修改
-      transaction,
-    });
-    return res > 0 ? res : false;
-  }
-
-  /**
-   * @description: 删除文章（支持单篇文章或多篇文章的删除）
-   * @param {*} ids 文章id数组
-   * @param {*} transaction sequelize 事务对象
-   * @return {*}
+   * 批量硬删除文章（逻辑外键策略：同一事务内显式清理标签关联、收藏、评论并置空通知引用）
+   *
+   * @param {string[]} ids 文章雪花 ID 数组
+   * @param {import('sequelize').Transaction} transaction Sequelize 事务对象
+   * @returns {Promise<boolean>} 是否删除成功
    */
   async removeArticle(ids, transaction) {
-    const res = await Article.destroy({
-      where: {
-        id: ids,
-      },
-      lock: true, // 锁定表，防止其他事务修改
-      transaction,
-    });
+    await ArticleTag.destroy({ where: { articleId: ids }, transaction });
+    await Favorite.destroy({ where: { articleId: ids }, transaction });
+    await Comment.destroy({ where: { articleId: ids }, force: true, transaction });
+    await Notification.update(
+      { articleId: null },
+      { where: { articleId: ids }, paranoid: false, transaction }
+    );
 
-    return res > 0 ? true : false;
+    const res = await Article.destroy({
+      where: { id: ids },
+      lock: true,
+      transaction
+    });
+    return res > 0;
   }
 
   /**
-   * @description: 更新文章表数据
-   * @param {*} id 文章id
-   * @param {*} userId 文章作者id
-   * @param {*} categoryId 分类id
-   * @param {*} title 文章标题
-   * @param {*} summary 文章摘要
-   * @param {*} content 文章内容
-   * @param {*} tagList 标签名数组
-   * @param {*} coverImage 文章封面
-   * @param {*} transaction sequelize 事务对象
-   * @return {*}
+   * 更新文章信息并返回旧封面地址（旧图清理交由调用方在事务提交后异步执行）
+   *
+   * @param {object} payload 更新字段
+   * @param {import('sequelize').Transaction} transaction Sequelize 事务对象
+   * @returns {Promise<{ updated: boolean, oldCoverImage: string }>}
    */
   async updateArticle(
-    { id, userId, categoryId, title, summary, content, tagIds, coverImage },
-    transaction,
+    {
+      id,
+      userId,
+      categoryId,
+      title,
+      summary,
+      content,
+      tagIds,
+      coverImage,
+      status,
+      isTop,
+      clearReviewMeta = false
+    },
+    transaction
   ) {
-    // 1️⃣ 查询旧的文章实例获取旧的封面图片地址
     const article = await Article.findByPk(id, { transaction });
+    if (!article) return { updated: false, oldCoverImage: '' };
 
-    // 2️⃣ 构造更新数据对象
+    const oldData = article.get({ plain: true });
+    const oldCoverImage = oldData.coverImage || '';
+
     const newArticle = {};
-    userId && Object.assign(newArticle, { userId });
-    categoryId && Object.assign(newArticle, { categoryId });
-    title && Object.assign(newArticle, { title });
-    summary && Object.assign(newArticle, { summary });
-    content && Object.assign(newArticle, { content });
-    coverImage && Object.assign(newArticle, { coverImage });
+    if (userId) newArticle.userId = userId;
+    if (categoryId) newArticle.categoryId = categoryId;
+    if (title) newArticle.title = title;
+    if (summary) newArticle.summary = summary;
+    if (content !== undefined) {
+      newArticle.content = content;
+      newArticle.wordCount = countMarkdownWords(content);
+    }
+    if (coverImage) newArticle.coverImage = coverImage;
+    if (status !== undefined) {
+      newArticle.status = Number(status);
+      if (Number(status) === 1 && !oldData.publishedAt) {
+        newArticle.publishedAt = new Date();
+      }
+    }
+    if (clearReviewMeta) {
+      newArticle.reviewRemark = null;
+      newArticle.reviewedBy = null;
+      newArticle.reviewedAt = null;
+    }
+    if (isTop !== undefined) {
+      newArticle.isTop = Boolean(isTop);
+    }
 
-    // 3️⃣ 更新文章基本信息
     const res = await Article.update(newArticle, {
       where: { id },
-      lock: true, // 锁定表，防止其他事务修改
-      transaction,
+      lock: true,
+      transaction
     });
 
     if (res[0] > 0) {
-      // 4️⃣ 删除 GitHub 上旧的封面图片
-      if (article && article.dataValues && article.dataValues.coverImage && coverImage)
-        deleteGitHubImage(article.dataValues.coverImage);
-
-      // 5️⃣ 替换标签（自动插入 article_tags）
-      await article.setTags(tagIds || [], { lock: true, transaction });
-      return true;
-    } else {
-      return false;
+      if (Array.isArray(tagIds)) {
+        await article.setTags(tagIds, { lock: true, transaction });
+      }
+      return {
+        updated: true,
+        oldCoverImage: coverImage && oldCoverImage !== coverImage ? oldCoverImage : ''
+      };
     }
+
+    return { updated: false, oldCoverImage: '' };
   }
 
   /**
-   * @description: 批量更新 favoriteCount
-   * @param {*} articleIds 文章 id 数组
-   * @param {*} action 操作类型  add 收藏文章  remove 取消文章收藏
-   * @param {*} transaction sequelize 事务对象
-   * @return {*}
+   * 批量原子更新文章收藏数（取消收藏用 GREATEST 防负值）
+   *
+   * @param {string[]} articleIds 文章雪花 ID 数组
+   * @param {'add'|'remove'} action 操作类型
+   * @param {import('sequelize').Transaction} transaction Sequelize 事务对象
+   * @returns {Promise<boolean>}
    */
   async updateArticleFavoriteCount(articleIds, action, transaction) {
     const res = await Article.update(
       {
         favoriteCount: Sequelize.literal(
-          action === 'add' ? 'favorite_count + 1' : 'favorite_count - 1',
-        ),
+          action === 'add' ? '`favorite_count` + 1' : 'GREATEST(`favorite_count` - 1, 0)'
+        )
       },
-      { where: { id: articleIds }, transaction },
+      { where: { id: articleIds }, transaction }
     );
 
-    return res[0] > 0 ? true : false;
+    return res[0] > 0;
   }
 
   /**
-   * @description: 查询导出文章列表
-   * @param {*} ids 文章id，多篇文章用逗号分隔
-   * @param {*} userId 文章作者id
-   * @param {*} role 用户权限
-   * @return {*}
+   * 查询待导出的文章列表（普管仅能导出本人文章；全量导出仅导出操作者本人文章）
+   *
+   * @param {string|undefined} ids 逗号分隔的文章雪花 ID 字符串
+   * @param {string} userId 操作用户雪花 ID
+   * @param {number} role 用户角色
+   * @returns {Promise<object[]>}
    */
   async outputArticle(ids, userId, role) {
     if (ids) {
       const whereOpt = {};
-      // 普通管理员权限只能导出自己发布的文章，超级管理员可以导入任何人的文章
       if (role !== 1) whereOpt.userId = userId;
-      const articleList = ids.split(',');
-      whereOpt.id = articleList;
-      const res = await Article.findAll({
-        where: whereOpt,
-      });
+      whereOpt.id = String(ids)
+        .split(',')
+        .map((v) => v.trim())
+        .filter(isValidEntityId);
 
-      return res ? res : [];
-    } else {
-      // 不论什么角色权限，用户想全部导出也只能全部导出自己发布的文章
-      const res = await Article.findAll({
-        where: { userId },
-        attributes: ['id', 'categoryId', 'title', 'summary', 'content'],
-        include: [
-          {
-            model: Category, // 关联分类表
-            as: 'category',
-            attributes: ['id', 'name'], // 只返回分类的 name
-          },
-        ],
-      });
+      if (whereOpt.id.length === 0) return [];
 
-      return res ? res : [];
+      const res = await Article.findAll({ where: whereOpt });
+      return res.map((row) => row.get({ plain: true }));
     }
+
+    const res = await Article.findAll({
+      where: { userId },
+      attributes: ['id', 'categoryId', 'title', 'summary', 'content'],
+      include: [
+        {
+          model: Category,
+          as: 'category',
+          attributes: ['id', 'name']
+        }
+      ]
+    });
+    return res.map((row) => row.get({ plain: true }));
   }
 
   /**
-   * @description: 创建文章（向articles表中插入一条数据）
-   * @param {*} userId 当前用户id
-   * @param {*} summary 文章摘要
-   * @param {*} title 文章标题
-   * @param {*} content 文章内容
-   * @param {*} categoryId 文章分类id
-   * @param {*} tagIds 标签名 数组
-   * @param {*} transaction sequelize 事务对象
-   * @return {*}
+   * 创建文章并绑定标签（自动生成雪花 ID、统计字数并设置发布时间）
+   *
+   * @param {object} payload 文章数据
+   * @param {import('sequelize').Transaction} transaction Sequelize 事务对象
+   * @returns {Promise<object|null>}
    */
-  createArticle = async (
-    { userId, title, summary, categoryId, tagIds, content, coverImage },
-    transaction,
-  ) => {
-    // 通过文章标题查找是否已存在该文章，如果有就更新表数据，没有就创建表数据
-    const articleData = await this.getArticleInfo({ userId, title });
-
-    if (articleData) {
-      // 更新表数据
-      return await this.updateArticle(
-        {
-          id: articleData.id,
-          userId,
-          categoryId,
-          title,
-          summary,
-          content,
-          tagIds,
-          coverImage,
-        },
-        transaction,
-      );
-    } else {
-      const createData = {
+  async createArticle(
+    { userId, title, summary, categoryId, tagIds, content, coverImage, status = 1, isTop = false },
+    transaction
+  ) {
+    const normalizedStatus = Number(status);
+    const res = await Article.create(
+      {
         userId,
         categoryId,
         title,
         summary,
         content,
         coverImage,
-      };
+        status: normalizedStatus,
+        isTop: Boolean(isTop),
+        publishedAt: normalizedStatus === 1 ? new Date() : null,
+        wordCount: countMarkdownWords(content)
+      },
+      { transaction }
+    );
 
-      // 创建表数据
-      const res = await Article.create(createData, {
-        transaction,
-      });
-
-      // 设置标签（自动插入 article_tags）
-      await res.setTags(tagIds || [], { transaction });
-
-      return res ? res.dataValues : null;
-    }
-  };
+    await res.setTags(tagIds || [], { transaction });
+    return res ? res.get({ plain: true }) : null;
+  }
 
   /**
-   * @description: 获取存在的文章
-   * @param {*} articleIds 文章id数组
-   * @return {*}
+   * 超级管理员审核文章（通过 -> status=1 已发布；驳回 -> status=4 已驳回并落库原因 + 推送站内通知）
    */
-  async getExistingArticleIds(articleIds) {
-    const validArticles = await Article.findAll({
-      where: {
-        id: articleIds,
-      },
-      attributes: ['id'],
+  async reviewArticle(id, { action, remark = '' }, operator) {
+    const article = await Article.findByPk(String(id), {
+      attributes: ['id', 'userId', 'title', 'status', 'publishedAt']
     });
+    if (!article) return null;
 
-    return validArticles;
+    const now = new Date();
+    const isApprove = action === 'approve';
+    const nextStatus = isApprove ? 1 : 4;
+    const trimmedRemark = String(remark || '').trim() || null;
+
+    await Article.update(
+      {
+        status: nextStatus,
+        reviewRemark: trimmedRemark,
+        reviewedBy: String(operator.userId),
+        reviewedAt: now,
+        ...(isApprove && !article.publishedAt ? { publishedAt: now } : {})
+      },
+      { where: { id: String(id) } }
+    );
+
+    if (article.userId) {
+      const titleText = isApprove
+        ? `文章审核通过：《${article.title}》`
+        : `文章审核未通过：《${article.title}》`;
+      const contentText = isApprove
+        ? trimmedRemark
+          ? `你的文章已通过审核并正式发布。审核备注：${trimmedRemark}`
+          : '你的文章已通过审核并正式发布，快去看看吧！'
+        : `你的文章未通过审核，请修改后重新提交。驳回原因：${trimmedRemark || '内容不符合发布规范'}`;
+
+      void notificationService.createNotification({
+        fromUserId: operator.userId,
+        toUserId: String(article.userId),
+        articleId: String(article.id),
+        type: notificationService.NOTIFICATION_TYPE.SYSTEM_ANNOUNCEMENT,
+        title: titleText,
+        content: contentText,
+        targetType: notificationService.TARGET_TYPE.ARTICLE,
+        targetId: String(article.id),
+        extra: {
+          reviewAction: action,
+          reviewRemark: trimmedRemark,
+          articleTitle: article.title
+        }
+      });
+    }
+
+    return {
+      id: String(article.id),
+      status: nextStatus,
+      reviewRemark: trimmedRemark,
+      reviewedBy: String(operator.userId),
+      reviewedAt: now
+    };
+  }
+
+  /**
+   * 校验并返回存在的文章 ID 集合
+   *
+   * @param {string[]} articleIds 文章雪花 ID 数组
+   * @param {import('sequelize').Transaction} [transaction] 可选事务对象
+   * @returns {Promise<Array<{ id: string }>>}
+   */
+  async getExistingArticleIds(articleIds, transaction) {
+    const rows = await Article.findAll({
+      where: { id: articleIds },
+      attributes: ['id'],
+      transaction
+    });
+    return rows.map((row) => row.get({ plain: true }));
   }
 }
 

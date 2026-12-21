@@ -1,28 +1,25 @@
-const { articleCreateError, articleAlreadyExists } = require('../constant/err.type');
-
+/*
+ * @Description: 文章唯一性前置校验中间件
+ */
+const { AppError } = require('../common/AppError');
 const { getArticleInfo } = require('../service/article.service');
 
 /**
- * @description: 校验文章标题，文章标题唯一
- * @param {*} ctx 上下文对象
- * @param {*} next 下一个中间件
- * @return {*}
+ * 校验同一作者下文章标题唯一性
  */
 const verifyArticle = async (ctx, next) => {
   const { title } = ctx.request.body;
   const { userId } = ctx.state.user;
   const { id } = ctx.request.params;
-  try {
-    // 检查文章标题是否已存在
-    const res = await getArticleInfo({ id, userId, title });
-    if (res) return ctx.app.emit('error', articleAlreadyExists, ctx);
-  } catch (err) {
-    return ctx.app.emit('error', articleCreateError, ctx);
+
+  const res = await getArticleInfo({ id, userId, title });
+  if (res) {
+    throw AppError.conflict('文章标题已存在');
   }
 
   await next();
 };
 
 module.exports = {
-  verifyArticle,
+  verifyArticle
 };

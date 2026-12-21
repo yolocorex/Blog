@@ -38,6 +38,9 @@ import { cacheRequest } from './cache';
  *
  * @returns 当 Full 为 true 时，返回 AxiosResponse；否则返回业务数据 P
  */
+/** 单调自增请求序号，避免同毫秒并发同 URL 键冲突 */
+let routeRequestSeq = 0;
+
 function request<T, P = CommonResponse<T>, R = unknown, Full extends boolean = false>(
   method: HttpMethod,
   url: string,
@@ -85,30 +88,28 @@ function request<T, P = CommonResponse<T>, R = unknown, Full extends boolean = f
     httpConditionalCache
   );
 
-  console.log('缓存数据：', cacheData);
   if (cacheData) {
     // 命中缓存，返回缓存数据
-    return new Promise((resolve) => {
-      resolve(cacheData);
-    });
+    return Promise.resolve(cacheData);
   }
   rule = newRule;
 
-  // ✅ 性能优化： 同一页面重复请求上一个接口未响应取消上一个
+  // 同一页面重复请求：取消前一个未完成同指纹请求
   cancelRequest.cancelPreviousRequest(cKey, controller);
 
-  // ✅ 性能优化：切换页面路由取消请求
-  const rKey = `${url}_${Date.now()}`; // 每次路由切换请求 key 都不一样，保证每次路由切换都取消上一个路由的请求
+  // 切换页面路由取消请求：使用自增序列号避免同毫秒覆盖
+  const rKey = `${url}_${++routeRequestSeq}`;
   cancelRequest.addCurrentRequest(autoCancelRequests, rKey, controller);
 
   return httpInstance
     .request<P>(axiosConfig)
     .then(async (res) => {
       if (res.status === 304) {
-        // ✅ 性能优化：http 协商缓存返回 304，即使本地缓存的数据过期但后台内容未变更，仍可直接使用缓存数据
+        // HTTP 协商缓存返回 304，复用缓存数据并续期本地过期时间
         return cacheRequest.applyRemoteCache<Full extends true ? AxiosResponse : P>(
           cKey,
-          rule?.strategy as 'memoryHttpCache' | 'localHttpCache' | 'sessionHttpCache'
+          rule?.strategy as 'memoryHttpCache' | 'localHttpCache' | 'sessionHttpCache',
+          rule?.ttl || 0
         );
       }
 
@@ -152,6 +153,7 @@ function request<T, P = CommonResponse<T>, R = unknown, Full extends boolean = f
     })
     .finally(() => {
       cancelRequest.removeCurrentRequest(rKey);
+      cancelRequest.removePreviousRequest(cKey, controller);
     });
 }
 

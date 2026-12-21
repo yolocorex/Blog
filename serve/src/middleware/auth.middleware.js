@@ -1,185 +1,195 @@
 /*
- * @Author: yolo
- * @Date: 2025-06-09 00:58:58
- * @LastEditors: yolo
- * @LastEditTime: 2026-01-22 04:17:50
- * @FilePath: /serve/src/middleware/auth.middleware.js
- * @Description: 鉴权中间件
+ * @Description: 鉴权与权限校验中间件（职责单一：仅校验内存 AccessToken，Refresh 轮换交由 /auth/refresh）
  */
 const jwt = require('jsonwebtoken');
 
-const { issueTokens } = require('../utils/index.js');
 const { redisClient } = require('../db/redis.js');
 const { disconnectWs } = require('../app/socket.js');
-const {
-  tokenInvalidError,
-  userOfflineError,
-  userKickedError,
-  hasNotAdminPermission,
-  tagOperateError,
-  tagUsageError,
-} = require('../constant/err.type.js');
+const { AppError } = require('../common/AppError.js');
 const { checkTagsUsage } = require('../service/articleTag.service');
 const { isSystemTag } = require('../service/tag.service.js');
+const { getRolePermissionCodes } = require('../service/user.service.js');
 
 /**
- * @description: 校验token
- * @param {*} ctx 上下文对象
- * @param {*} next 下一个中间件
- * @return {*}
+ * 从请求头提取 Bearer AccessToken
+ *
+ * @param {import('koa').Context} ctx Koa 上下文
+ * @returns {string} 提取出的原始 Token 字符串，未携带则返回空字符串
+ */
+function extractBearerToken(ctx) {
+  const { authorization = '' } = ctx.request.headers;
+  if (!authorization.startsWith('Bearer ')) return '';
+  return authorization.slice(7).trim();
+}
+
+/**
+ * 校验 AccessToken 签名及 Redis 在线会话/删除态/黑名单状态
+ *
+ * @param {string} accessToken Bearer AccessToken
+ * @returns {Promise<object>} 校验通过的完整用户声明对象
+ * @throws {AppError} 认证异常（40100 / 40101 / 40103）
+ */
+async function verifyAccessTokenState(accessToken) {
+  if (!accessToken) {
+    throw AppError.unauthorized();
+  }
+
+  let user;
+  try {
+    user = jwt.verify(accessToken, process.env.JWT_SECRET);
+  } catch {
+    throw AppError.unauthorized();
+  }
+
+  // 禁止拿 RefreshToken 当 AccessToken 访问业务接口
+  if (user.tokenType === 'refresh') {
+    throw AppError.unauthorized();
+  }
+
+  const { sessionId } = user;
+
+  // 1. 检查账号是否已被软删除或被管理员锁定
+  const [deletedStatus, lockedStatus] = await Promise.all([
+    redisClient.get(`user_status:${user.userId}`),
+    redisClient.get(`user_lock:${user.userId}`)
+  ]);
+  if (deletedStatus === 'deleted') {
+    if (sessionId) await disconnectWs(user.userId, sessionId, 'userDeleted');
+    throw AppError.accountDisabled();
+  }
+  if (lockedStatus === 'locked') {
+    if (sessionId) await disconnectWs(user.userId, sessionId, 'accountLocked');
+    throw AppError.accountDisabled('账号已被锁定，请联系管理员');
+  }
+
+  // 2. 检查当前 AccessToken jti 是否已被登出拉黑
+  const blacklisted = await redisClient.get(`blacklist:${user.userId}:${user.jti}`);
+  if (blacklisted === 'invalid') {
+    throw AppError.unauthorized();
+  }
+
+  // 3. 核验 Redis 中当前活跃会话 jti（单点互踢保护）
+  const activeJti = await redisClient.get(`refresh_token:user:${user.userId}`);
+  if (!activeJti || activeJti !== user.jti) {
+    if (sessionId) await disconnectWs(user.userId, sessionId, 'userKicked');
+    throw AppError.authKicked();
+  }
+
+  return {
+    ...user,
+    sessionId
+  };
+}
+
+/**
+ * 强制鉴权中间件：仅校验短效 AccessToken，失效统一抛出 401 交由前端单飞刷新
  */
 const auth = async (ctx, next) => {
-  const { authorization = '' } = ctx.request.headers;
-  const accessToken = authorization.replace('Bearer ', '');
-  const { JWT_SECRET, NODE_ENV, REDIS_TOKEN_CACHE_TTL } = process.env;
-  try {
-    // 1. 验证token是否过期
-    const user = jwt.verify(accessToken, JWT_SECRET);
-    ctx.state.user = user;
+  const accessToken = extractBearerToken(ctx);
+  ctx.state.user = await verifyAccessTokenState(accessToken);
+  await next();
+};
 
-    // 2. 查询 Redis 看用户账号是否已在其他设备登录
-    const jtiInRedis = await redisClient.get(`refresh_token:user:${user.userId}`);
-    if (!jtiInRedis || jtiInRedis !== user.jti) {
-      // 断开ws连接
-      await disconnectWs(user.userId, user.seesionId, 'userKicked');
-      throw new Error('userKickedError');
+/**
+ * 可选鉴权中间件：携带有效 AccessToken 时挂载 ctx.state.user，未登录或失效时静默降级为游客态
+ */
+const optionalAuth = async (ctx, next) => {
+  const accessToken = extractBearerToken(ctx);
+  if (accessToken) {
+    try {
+      ctx.state.user = await verifyAccessTokenState(accessToken);
+    } catch {
+      ctx.state.user = null;
     }
-
-    // 3. 查询 Redis 看用户账号是否被删除
-    const status = await redisClient.get(`user_status:${user.userId}`);
-    if (status && status === 'deleted') {
-      // 断开ws连接
-      await disconnectWs(user.userId, user.seesionId, 'userDeleted');
-      throw new Error('userOfflineError');
-    }
-
-    // 4. 检查 jti 是否在黑名单中，若在黑名单禁止非法请求操作
-    const value = await redisClient.get(`blacklist:${user.userId}:${user.jti}`);
-    if (value && value === 'invalid') throw new Error('tokenInvalidError');
-  } catch (err) {
-    // 用户退出登录
-    if (err.message === 'userOfflineError') {
-      return ctx.app.emit('error', userOfflineError, ctx);
-    } else if (err.message === 'userKickedError') {
-      return ctx.app.emit('error', userKickedError, ctx);
-    }
-
-    switch (err.name) {
-      case 'TokenExpiredError':
-      case 'JsonWebTokenError':
-        // 1. accessToken无效或过期
-        const refreshToken = ctx.cookies.get('refresh_token');
-        try {
-          // 1.1. 校验 refreshToken 是否有效
-          const { userId, username, email, avatar, role, banned, jti, seesionId } = jwt.verify(
-            refreshToken,
-            JWT_SECRET,
-          );
-          // 1.2. 确认 refreshToken 是否在 Redis 存活
-          const redisJTI = await redisClient.get(`refresh_token:user:${userId}`);
-          if (!redisJTI || jti !== redisJTI) {
-            // 断开ws连接
-            await disconnectWs(userId, seesionId);
-            throw new Error();
-          }
-
-          // 1.3. 颁发新 Token
-          const { accessToken: newAccessToken, refreshToken: newRefreshToken } = await issueTokens({
-            userId,
-            username,
-            email,
-            avatar,
-            role,
-            banned,
-            seesionId,
-          });
-
-          // 1.4. 更新 Cookie
-          ctx.cookies.set('refresh_token', newRefreshToken, {
-            httpOnly: true, // 前端 JS 无法读取
-            secure: NODE_ENV === 'production', // 开发环境 http = false；生产 https = true
-            sameSite: NODE_ENV === 'production' ? 'None' : 'Lax', // 防 CSRF，生产可用 'None'
-            path: '/', // Cookie 对整个域名有效
-            maxAge: 1000 * 60 * 60 * 24 * REDIS_TOKEN_CACHE_TTL, // 过期时间
-          });
-
-          // 1.5. 返回新的 AccessToken（写到响应头）
-          ctx.set('x-access-token', newAccessToken);
-
-          // 1.6. 把用户挂载到 ctx.state
-          ctx.state.user = {
-            userId,
-            username,
-            role,
-            banned,
-          };
-          return await next();
-        } catch (refreshErr) {
-          if (
-            !ctx.path.includes('/app/init') &&
-            !(ctx.path.includes('/article/list') && !ctx.query.flag)
-          )
-            return ctx.app.emit('error', tokenInvalidError, ctx);
-        }
-      default:
-        if (
-          !ctx.path.includes('/app/init') &&
-          !(ctx.path.includes('/article/list') && !ctx.query.flag)
-        )
-          return ctx.app.emit('error', tokenInvalidError, ctx);
-    }
+  } else {
+    ctx.state.user = null;
   }
   await next();
 };
 
 /**
- * @description: 校验用户权限
- * @param {number} level 权限等级 1 超级管理员 2 普通管理员 3 普通用户 4 游客
- * @return {*}
+ * 角色编码校验中间件（RBAC 推荐用法，如 requireRole('super_admin')）
  */
-const hadAdminPermission = level => {
+const requireRole = (...allowedCodes) => {
+  const codeSet = new Set(allowedCodes);
   return async (ctx, next) => {
-    const { role } = ctx.state.user;
-    if (role > level) {
-      return ctx.app.emit('error', hasNotAdminPermission, ctx);
+    const user = ctx.state.user;
+    if (!user || !codeSet.has(user.roleCode)) {
+      throw AppError.forbidden();
     }
     await next();
   };
 };
 
 /**
- * @description: 校验标签操作权限
- * @param {*} ctx
- * @param {*} next
- * @return {*}
+ * 权限编码校验中间件（超管直接放行，其余角色实时校验 role_routes 绑定权限）
+ */
+const requirePermission = (...requiredCodes) => {
+  return async (ctx, next) => {
+    const user = ctx.state.user;
+    if (!user) throw AppError.unauthorized();
+    if (user.roleCode === 'super_admin') {
+      await next();
+      return;
+    }
+    const permCodes = await getRolePermissionCodes(user.roleId);
+    const permSet = new Set(permCodes);
+    const matched = requiredCodes.every((code) => permSet.has(code));
+    if (!matched) {
+      throw AppError.forbidden();
+    }
+    await next();
+  };
+};
+
+/**
+ * 角色权限等级校验中间件工厂（数值越小权限越高：1 超管 / 2 普管 / 3 普通用户 / 4 游客）
+ */
+const hadAdminPermission = (level) => {
+  return async (ctx, next) => {
+    if (!ctx.state.user || ctx.state.user.role > level) {
+      throw AppError.forbidden();
+    }
+    await next();
+  };
+};
+
+/**
+ * 校验标签修改/删除操作权限：超管全权；普管仅可操作非内置且未被文章引用的标签
  */
 const checkTagPermission = async (ctx, next) => {
-  const { role } = ctx.state.user;
-  const { ids } = ctx.request.body;
-  const { id } = ctx.request.params;
-  if (role === 1) {
-    // 超级管理员拥有所有权限
-    await next();
-  } else if (role === 2) {
-    try {
-      // 普通管理员不能操作系统内置标签
-      const isBuiltin = await isSystemTag(id || ids);
-      if (isBuiltin) return ctx.app.emit('error', hasNotAdminPermission, ctx);
+  const { role } = ctx.state.user || {};
+  const { ids } = ctx.request.body || {};
+  const { id } = ctx.params || ctx.request.params || {};
 
-      // 普通管理员必须是修改或删除的标签没有被某篇文章使用才能操作标签
-      const result = await checkTagsUsage(id || ids);
-      if (result) return ctx.app.emit('error', tagUsageError, ctx);
-      await next();
-    } catch (err) {
-      return ctx.app.emit('error', tagOperateError, ctx);
-    }
-  } else {
-    return ctx.app.emit('error', hasNotAdminPermission, ctx);
+  if (role === 1) {
+    await next();
+    return;
   }
+
+  if (role === 2) {
+    const isBuiltin = await isSystemTag(id || ids);
+    if (isBuiltin) {
+      throw AppError.forbidden('内置标签仅超级管理员可操作');
+    }
+
+    const isUsed = await checkTagsUsage(id || ids);
+    if (isUsed) {
+      throw AppError.conflict('标签已被使用，无法修改或删除');
+    }
+
+    await next();
+    return;
+  }
+
+  throw AppError.forbidden();
 };
 
 module.exports = {
   auth,
+  optionalAuth,
+  requireRole,
+  requirePermission,
   hadAdminPermission,
-  checkTagPermission,
+  checkTagPermission
 };

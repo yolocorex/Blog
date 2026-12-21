@@ -12,7 +12,8 @@ import '@vavt/rt-extension/lib/asset/Emoji.css';
 import '@vavt/rt-extension/lib/asset/OriginalImg.css';
 import { message } from 'antd';
 import api from '@/api';
-import { useAppDispatch } from '@/store/hooks';
+import { logger } from '@/utils/logger';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { setDraftContent } from '@/store/modules/draft';
 
 config({
@@ -72,9 +73,10 @@ const MarkdownEditor = ({ initialValue = '', height = '100%', onChange }: Markdo
   const pdfRef = useRef(null);
 
   const dispatch = useAppDispatch();
+  const resolvedTheme = useAppSelector((state) => state.theme.resolvedTheme);
 
   useEffect(() => {
-    if (initialValue !== text) setText(initialValue);
+    setText(initialValue);
   }, [initialValue]);
 
   /**
@@ -99,7 +101,7 @@ const MarkdownEditor = ({ initialValue = '', height = '100%', onChange }: Markdo
   const onUploadImg = async (files: File[], callback: (values: string[]) => void) => {
     // 检查是否有文件上传
     if (files.length === 0) {
-      console.error('没有文件可以上传');
+      logger.warn('没有文件可以上传');
       return;
     }
     const formData = new FormData();
@@ -117,11 +119,11 @@ const MarkdownEditor = ({ initialValue = '', height = '100%', onChange }: Markdo
         // 回调函数返回上传成功的图片 URLs
         callback(res.data.imageUrls);
       } else {
-        console.error('上传失败：没有返回图片URL');
+        logger.error('上传失败：没有返回图片URL');
       }
     } catch (error) {
       // 处理上传过程中的错误
-      console.error('上传失败:', error);
+      logger.error('上传失败:', error);
     }
   };
 
@@ -140,6 +142,7 @@ const MarkdownEditor = ({ initialValue = '', height = '100%', onChange }: Markdo
   return (
     <>
       <MdEditor
+        theme={resolvedTheme}
         value={text}
         onChange={(v) => updateContent(v)}
         toolbars={toolbars}

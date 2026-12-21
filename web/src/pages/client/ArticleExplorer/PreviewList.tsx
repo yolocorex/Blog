@@ -15,9 +15,9 @@ import PreviewArticle from '@/components/PreviewArticle';
 import { useArticleInfiniteList } from '@/hooks/useArticleInfiniteList';
 
 interface PreviewListProps {
-  categoryId: number;
+  categoryId: string;
   sort: 'new' | 'hot';
-  tagId: number;
+  tagId: string;
 }
 
 const PreviewList = ({ categoryId, sort, tagId }: PreviewListProps) => {

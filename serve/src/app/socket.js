@@ -1,19 +1,63 @@
+/*
+ * @Description: 企业级 WebSocket 实时通道（评论、站内通知、一对一私聊、系统公告广播与单点踢下线）
+ */
 const WebSocket = require('ws');
 const jwt = require('jsonwebtoken');
-
+const logger = require('../common/logger');
 const { redisClient } = require('../db/redis.js');
-const { findUnreadNotice } = require('../service/comment.service.js');
+const notificationService = require('../service/notification.service.js');
 
-// 维护 WebSocket 连接集合：Map<articleId, Set<ws>>
+const disableRealtimeSocial = process.env.ENABLE_COMMENT_MODULE === 'false';
+
+/** 维护文章监听连接集合：Map<articleId, Set<WebSocket>> */
 const articleClientsMap = new Map();
-// 维护用户连接集合：Map<userId, Set<ws>>
+/** 维护在线用户连接集合：Map<userId, Set<WebSocket>> */
 const userClientsMap = new Map();
 
-function setupWebSocket(server, subClient) {
-  // 1. 创建WebSocket服务器
-  const wss = new WebSocket.Server({ server });
+let heartbeatTimer = null;
+let wssInstance = null;
 
-  // 2. WebSocket连接处理
+function cleanupWebSocket(ws) {
+  if (!ws) return;
+
+  if (ws.articleId && articleClientsMap.has(ws.articleId)) {
+    const set = articleClientsMap.get(ws.articleId);
+    set.delete(ws);
+    if (set.size === 0) articleClientsMap.delete(ws.articleId);
+  }
+
+  if (ws.userId && userClientsMap.has(ws.userId)) {
+    const set = userClientsMap.get(ws.userId);
+    set.delete(ws);
+    if (set.size === 0) userClientsMap.delete(ws.userId);
+  }
+}
+
+/** 单用户最大并发 WS 连接数（防止多标签/异常重连耗尽内存） */
+const MAX_CONNECTIONS_PER_USER = 5;
+
+/** 单连接待发送缓冲区背压阈值（1MB，防止慢客户端积压拖垮事件循环） */
+const MAX_BUFFERED_BYTES = 1024 * 1024;
+
+function safeSend(ws, payloadObj) {
+  if (ws && ws.readyState === WebSocket.OPEN && ws.bufferedAmount < MAX_BUFFERED_BYTES) {
+    ws.send(JSON.stringify(payloadObj));
+  }
+}
+
+function safeSendRaw(ws, rawText) {
+  if (ws && ws.readyState === WebSocket.OPEN && ws.bufferedAmount < MAX_BUFFERED_BYTES) {
+    ws.send(rawText);
+  }
+}
+
+/**
+ * 初始化 WebSocket 服务、心跳检测与 Redis Pub/Sub 实时订阅
+ */
+async function setupWebSocket(server, subClient) {
+  const wss = new WebSocket.Server({ server });
+  wssInstance = wss;
+
   wss.on('connection', async (ws, req) => {
     const url = req.url || '';
     const queryString = url.split('?')[1];
@@ -21,305 +65,251 @@ function setupWebSocket(server, subClient) {
     const token = params.get('token');
     const { JWT_SECRET } = process.env;
 
-    // token不存在，直接关闭连接
     if (!token) {
       ws.close(1008, 'Missing token');
       return;
     }
+
     try {
-      // 验证token是否过期
       const user = jwt.verify(token, JWT_SECRET);
+      if (user.tokenType === 'refresh') {
+        ws.close(1008, 'Invalid token type');
+        return;
+      }
+
+      const [activeJti, deletedStatus, lockedStatus] = await redisClient.mGet([
+        `refresh_token:user:${user.userId}`,
+        `user_status:${user.userId}`,
+        `user_lock:${user.userId}`
+      ]);
+      if (deletedStatus === 'deleted' || lockedStatus === 'locked') {
+        ws.close(4001, lockedStatus === 'locked' ? '账号已被锁定，请联系管理员' : '账号已停用');
+        return;
+      }
+      if (!activeJti || activeJti !== user.jti) {
+        ws.close(1008, '登录状态已失效，请重新登录');
+        return;
+      }
+
       ws.user = user;
-    } catch (err) {
+      const uid = String(user.userId);
+      if (!userClientsMap.has(uid)) userClientsMap.set(uid, new Set());
+      const userSockets = userClientsMap.get(uid);
+      while (userSockets.size >= MAX_CONNECTIONS_PER_USER) {
+        const oldest = userSockets.values().next().value;
+        if (!oldest) break;
+        cleanupWebSocket(oldest);
+        try {
+          oldest.close(1008, '连接数超过上限，已释放较早连接');
+        } catch {
+          oldest.terminate();
+        }
+      }
+      userSockets.add(ws);
+      ws.userId = uid;
+
+      // 连接建立后主动下发一次实时未读汇总
+      if (!disableRealtimeSocial) {
+        try {
+          const summary = await notificationService.getUnreadSummary(uid);
+          safeSend(ws, { type: 'UNREAD_SUMMARY', summary });
+        } catch (err) {
+          logger.warn({ err: err?.message, userId: uid }, 'ws_initial_unread_failed');
+        }
+      }
+    } catch {
       ws.close(1008, '登录状态已失效，请重新登录');
       return;
     }
-    // 3. 接收客户端消息
-    ws.on('message', async msg => {
+
+    ws.on('message', async (msg) => {
       try {
-        const data = JSON.parse(msg);
+        const data = JSON.parse(String(msg));
+
+        if (data.type === 'PING') {
+          safeSend(ws, { type: 'PONG' });
+          return;
+        }
 
         if (data.type === 'INIT_USER') {
           const userId = String(ws.user.userId);
-
-          if (!userClientsMap.has(userId)) {
-            userClientsMap.set(userId, new Set());
+          if (!disableRealtimeSocial) {
+            const summary = await notificationService.getUnreadSummary(userId);
+            safeSend(ws, { type: 'UNREAD_SUMMARY', summary });
           }
-          userClientsMap.get(userId).add(ws);
-
-          // 保存用户 ID，断开连接时可以清理
-          ws.userId = userId;
-
-          // 查询未读消息数量
-          try {
-            const count = await findUnreadNotice(userId);
-
-            // 设置键值并添加过期时间（单位：秒），默认两小时
-            const CACHE_TTL = parseInt(process.env.REDIS_NOTICE_CACHE_TTL) * 60 * 60 || 7200;
-            await redisClient.set(`unread:notice:${userId}`, count, { EX: CACHE_TTL });
-
-            // 给当前 WebSocket 连接发送未读消息数
-            if (ws.readyState === WebSocket.OPEN) {
-              ws.send(
-                JSON.stringify({
-                  type: 'UNREAD_COUNT',
-                  count,
-                }),
-              );
-            }
-          } catch (err) {
-            console.error('❌ 获取未读消息数量失败:', err);
-            // 发送错误消息给客户端
-            if (ws.readyState === WebSocket.OPEN) {
-              ws.send(
-                JSON.stringify({
-                  type: 'UNREAD_COUNT_ERROR',
-                  message: '查询未读消息失败',
-                }),
-              );
-            }
-          }
-        } else if (data.type === 'WATCH_ARTICLE') {
+        } else if (!disableRealtimeSocial && data.type === 'WATCH_ARTICLE' && data.articleId) {
           const articleId = String(data.articleId);
-
-          // 检查 Map 中是否已经有该文章 ID 的客户端集合
-          if (!articleClientsMap.has(articleId)) {
-            // 如果没有，则新建一个空的 Set 用来存储连接（ws）
-            articleClientsMap.set(articleId, new Set());
-          }
-
-          // 将当前的 WebSocket 连接 ws 添加到该文章对应的客户端集合中
+          if (!articleClientsMap.has(articleId)) articleClientsMap.set(articleId, new Set());
           articleClientsMap.get(articleId).add(ws);
-
-          // 给 ws 连接对象记录它关联的文章 ID，方便后续清理或操作时使用
-          // 比如关闭连接时知道它属于哪个文章，从对应集合中移除
           ws.articleId = articleId;
-        } else if (data.type === 'UNWATCH_ARTICLE') {
-          // 清理 Map 中的引用
-          // 如果 articleId 存在，并且 articleClientsMap 里有对应的文章集合
+        } else if (!disableRealtimeSocial && data.type === 'UNWATCH_ARTICLE') {
           if (ws.articleId && articleClientsMap.has(ws.articleId)) {
-            // 从该文章对应的客户端集合中删除当前关闭的 ws 连接
             const set = articleClientsMap.get(ws.articleId);
             set.delete(ws);
-
-            // 如果删除后该集合为空，说明没有客户端再监听这个文章了
             if (set.size === 0) articleClientsMap.delete(ws.articleId);
           }
+          ws.articleId = null;
         }
       } catch (err) {
-        console.error('❌ 消息解析失败:', err);
+        logger.warn({ err: err?.message }, 'ws_message_parse_failed');
       }
     });
 
-    // 4. 连接关闭处理
-    ws.on('close', () => {
-      console.log(`🔌 用户 ${ws.user.username || '未知'} 的连接关闭`);
+    ws.on('close', () => cleanupWebSocket(ws));
+    ws.on('error', (err) => {
       cleanupWebSocket(ws);
+      logger.error({ err: err?.message }, 'ws_client_error');
     });
 
-    // 心跳检测
-    ws.isAlive = true; // 初始化连接状态标记
+    ws.isAlive = true;
     ws.on('pong', () => {
-      // 当收到客户端对ping的响应时，标记连接为活跃
       ws.isAlive = true;
     });
   });
 
-  // 5. 订阅 Redis 的所有以 'comment:'、'notify:' 开头的频道，比如 'comment:123', 'notify:456' 等
-  subClient.pSubscribe('comment:*', (message, channel) => {
-    // 从频道名里提取出文章ID，比如 'comment:123' -> '123'
-    const articleId = channel.split(':')[1];
-    // Redis 传过来的消息是字符串，这里转换成对象
-    const msgObj = JSON.parse(message);
-
-    // 检查有没有客户端连接集合对应这个文章ID
-    if (articleClientsMap.has(articleId)) {
-      // 遍历这个文章对应的所有 WebSocket 连接
-      for (const ws of articleClientsMap.get(articleId)) {
-        // 只给处于“连接打开”状态的客户端发送消息，避免报错
-        if (ws.readyState === WebSocket.OPEN) {
-          // 发送消息（序列化为 JSON 字符串）到客户端
-          ws.send(JSON.stringify(msgObj));
+  // 订阅评论、通知、私聊与系统公告广播频道
+  if (!disableRealtimeSocial && subClient) {
+    await subClient.pSubscribe('comment:*', (message, channel) => {
+      try {
+        const articleId = channel.split(':')[1];
+        const clients = articleClientsMap.get(articleId);
+        if (!clients) return;
+        for (const client of clients) {
+          safeSendRaw(client, message);
         }
+      } catch (err) {
+        logger.error({ err: err?.message }, 'ws_comment_channel_error');
       }
-    }
-  });
-  subClient.pSubscribe('notify:*', async (message, channel) => {
-    const userId = channel.split(':')[1];
-    const msgObj = JSON.parse(message);
-    const unreadKey = `unread:notice:${userId}`;
+    });
 
-    if (userClientsMap.has(userId)) {
-      for (const ws of userClientsMap.get(userId)) {
-        if (ws.readyState === WebSocket.OPEN) {
-          const exists = await redisClient.exists(unreadKey);
-          if (exists) {
-            let count;
-            if (msgObj.type === 'DELETE_COMMENT_NOTIFY') {
-              // 删除评论或回复时，未读消息数 -1
-              count = await redisClient.decr(unreadKey);
-            } else if (msgObj.type === 'ADD_COMMENT_NOTIFY') {
-              // 添加评论或回复时，增加未读消息数 +1
-              count = await redisClient.incr(unreadKey);
-            } else if (msgObj.type === 'UPDATE_STATUS_NOTIFY') {
-              // 更新状态时，增加或减少未读消息数 +-msgObj.step
-              count = await redisClient.incrBy(unreadKey, msgObj.step);
-              delete msgObj.step; // 删除 step 属性
-            } else if (msgObj.type === 'DELETE_ARTICLE_NOTIFY') {
-              // 删除文章时，减少未读消息数 -msgObj.step
-              count = await redisClient.incrBy(unreadKey, msgObj.step * -1);
-              delete msgObj.step;
-            }
-            if (count < 0) {
-              // 防御负值
-              await redisClient.set(unreadKey, 0);
-              count = 0;
-            }
-            msgObj.count = count; // 更新消息对象中的未读数
-          } else {
-            // key不存在，说明缓存失效，从数据库获取最新未读数并更新缓存
-            const count = await getSafeUnreadCount(userId);
-            msgObj.count = count;
-          }
-          ws.send(JSON.stringify(msgObj));
+    await subClient.pSubscribe('notify:*', (message, channel) => {
+      try {
+        const userId = channel.split(':')[1];
+        const clients = userClientsMap.get(userId);
+        if (!clients) return;
+        for (const client of clients) {
+          safeSendRaw(client, message);
         }
+      } catch (err) {
+        logger.error({ err: err?.message }, 'ws_notify_channel_error');
       }
-    }
+    });
+
+    await subClient.pSubscribe('dm:*', (message, channel) => {
+      try {
+        const userId = channel.split(':')[1];
+        const clients = userClientsMap.get(userId);
+        if (!clients) return;
+        for (const client of clients) {
+          safeSendRaw(client, message);
+        }
+      } catch (err) {
+        logger.error({ err: err?.message }, 'ws_dm_channel_error');
+      }
+    });
+
+    await subClient.subscribe('announcement:broadcast', (message) => {
+      try {
+        wss.clients.forEach((client) => {
+          safeSendRaw(client, message);
+        });
+      } catch (err) {
+        logger.error({ err: err?.message }, 'ws_announcement_channel_error');
+      }
+    });
+  }
+
+  wss.on('error', (err) => {
+    logger.error({ err: err?.message }, 'ws_server_error');
   });
 
-  // 6. 错误处理（扩展WebSocket错误）
-  wss.on('error', err => {
-    cleanupWebSocket(ws);
-    console.error('❌ WebSocket Server Error:', err);
-  });
-
-  // 7. 心跳检测定时器
-  setInterval(() => {
-    // 每30秒执行一次检查
-    wss.clients.forEach(ws => {
-      // 遍历所有活跃连接
-      if (!ws.isAlive) {
-        cleanupWebSocket(ws);
-        return ws.terminate(); // 如果标记为非活跃，强制关闭连接
+  heartbeatTimer = setInterval(() => {
+    wss.clients.forEach((client) => {
+      if (!client.isAlive) {
+        cleanupWebSocket(client);
+        client.terminate();
+        return;
       }
-      ws.isAlive = false; // 重置为待检测状态
-      ws.ping(); // 发送ping帧（心跳包）
+      client.isAlive = false;
+      client.ping();
     });
   }, 30000);
 }
 
-// 清理 Map 中的引用
-function cleanupWebSocket(ws) {
-  // 如果 articleId 存在，并且 articleClientsMap 里有对应的文章集合
-  if (ws.articleId && articleClientsMap.has(ws.articleId)) {
-    // 从该文章对应的客户端集合中删除当前关闭的 ws 连接
-    const set = articleClientsMap.get(ws.articleId);
-    set.delete(ws);
-
-    // 如果删除后该集合为空，说明没有客户端再监听这个文章了
-    if (set.size === 0) articleClientsMap.delete(ws.articleId);
+function closeWebSocket() {
+  if (heartbeatTimer) {
+    clearInterval(heartbeatTimer);
+    heartbeatTimer = null;
   }
+  articleClientsMap.clear();
+  userClientsMap.clear();
 
-  // 如果 userId 存在，并且 userClientsMap 里有对应的用户集合
-  if (ws.userId && userClientsMap.has(ws.userId)) {
-    // 从该用户对应的客户端集合中删除当前关闭的 ws 连接
-    const set = userClientsMap.get(ws.userId);
-    set.delete(ws);
-
-    // 如果删除后该集合为空，说明没有客户端再监听这个用户了
-    if (set.size === 0) userClientsMap.delete(ws.userId);
-  }
+  if (!wssInstance) return Promise.resolve();
+  return new Promise((resolve) => {
+    wssInstance.close(() => {
+      wssInstance = null;
+      resolve();
+    });
+  });
 }
 
-/**
- * 安全获取用户未读消息数
- * - 优先从 Redis 读缓存
- * - 缓存异常时，从数据库读取并修正 Redis
- * - 控制对数据库的访问频率，避免频繁查询
- * @param {string|number} userId 用户ID
- * @returns {Promise<number>} 未读消息数
- */
-async function getSafeUnreadCount(userId) {
-  const unreadKey = 'unread:' + userId;
-  const lastCheckKey = 'unread:last_check:' + userId;
-
-  // 1. 先尝试读取 Redis 缓存
-  const [cached, lastCheck] = await redisClient.mGet(unreadKey, lastCheckKey);
-  const now = Date.now();
-
-  // 2. 判断缓存是否有效（存在且为合法数字且非负）
-  if (cached && !isNaN(cached) && Number(cached) >= 0) {
-    return Number(cached); // 缓存有效，直接返回
-  }
-
-  // 3. 缓存无效，判断上次校验时间，避免频繁访问数据库
-  if (lastCheck && now - Number(lastCheck) < 5 * 60 * 1000) {
-    // 5分钟内已校验过
-    // 虽然缓存异常，但校验频率限制，直接返回缓存（可能是 null 或非法）
-    return cached ? Number(cached) : 0;
-  }
-
-  // 4. 访问数据库查询真实未读数
-  const dbCount = await findUnreadNotice(userId);
-
-  // 5. 更新 Redis 缓存和校验时间
-  const CACHE_TTL = parseInt(process.env.REDIS_NOTICE_CACHE_TTL) * 60 * 60 || 7200;
-  await redisClient.set(unreadKey, dbCount, { EX: CACHE_TTL }); // 默认缓存2小时
-  await redisClient.set(lastCheckKey, now.toString(), { EX: 600 }); // 10分钟内不再访问DB
-
-  return dbCount;
-}
-
-/**
- * @description: 用户强制离线或token失效断开 ws 连接
- * @param {String} userId 登录用户id
- * @param {String} seesionId 登录成功后的会话id，登录成功后会话id为一个恒定制。用来解决同一个用户多次登录，旧的登录在被踢下线后，ws还没有主动断开的问题
- * @param {String} type 消息类型
- * @return {*}
- */
-async function disconnectWs(userId, seesionId, type = 'tokenInvalid') {
-  userId = String(userId);
-  const message = {
+async function disconnectWs(userId, sessionId = null, type = 'tokenInvalid') {
+  const key = String(userId);
+  const messageMap = {
     tokenInvalid: '登录状态失效，请重新登录',
+    tokenReplay: '检测到登录凭据异常，已强制下线',
     userDeleted: '账号已被删除，无法继续使用',
     userKicked: '账号已在其他设备登录',
     userLogout: '用户已登出',
-  }[type];
+    passwordReset: '密码已重置，请重新登录',
+    passwordChanged: '密码已修改，请重新登录',
+    sessionRevoked: '登录会话已失效，请重新登录',
+    accountLocked: '账号已被管理员锁定，强制下线'
+  };
+  const message = messageMap[type] || messageMap.tokenInvalid;
 
-  if (userClientsMap.get(userId)) {
-    for (const ws of userClientsMap.get(userId)) {
-      if (ws.readyState === WebSocket.OPEN) {
-        if (type === 'userDeleted') {
-          // 1. 先发送通知消息
-          await ws.send(
-            JSON.stringify({
-              type: 'LOGOUT',
-              message,
-            }),
-          );
+  const clients = userClientsMap.get(key);
+  if (!clients || clients.size === 0) return;
 
-          // 2. 主动关闭连接
-          await ws.close(4001, message);
-        } else {
-          if (ws.user.seesionId === seesionId) {
-            // 1. 先发送通知消息
-            await ws.send(
-              JSON.stringify({
-                type: 'LOGOUT',
-                message,
-              }),
-            );
+  const disconnectAll =
+    !sessionId ||
+    type === 'userDeleted' ||
+    type === 'passwordReset' ||
+    type === 'passwordChanged' ||
+    type === 'tokenReplay' ||
+    type === 'accountLocked';
 
-            // 2. 主动关闭连接
-            await ws.close(4001, message);
-          }
-        }
-      }
+  for (const client of Array.from(clients)) {
+    if (client.readyState !== WebSocket.OPEN) continue;
+
+    const clientSessionId = client.user?.sessionId;
+    if (disconnectAll || clientSessionId === sessionId) {
+      client.send(JSON.stringify({ type: 'LOGOUT', message }));
+      client.close(4001, message);
+      cleanupWebSocket(client);
     }
   }
 }
 
+/**
+ * 获取当前内存 WebSocket 实时在线用户数与连接数（供超管系统健康看板展示）
+ *
+ * @returns {{ onlineUsers: number, onlineConnections: number }}
+ */
+function getOnlineStats() {
+  let onlineConnections = 0;
+  for (const clients of userClientsMap.values()) {
+    onlineConnections += clients.size;
+  }
+  return {
+    onlineUsers: userClientsMap.size,
+    onlineConnections
+  };
+}
+
 module.exports = {
   setupWebSocket,
+  closeWebSocket,
   disconnectWs,
+  getOnlineStats
 };

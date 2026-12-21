@@ -1,0 +1,9 @@
+/*
+ * @Description: 跨浏览器零卡顿主题切换样式（切主题单帧抑制子元素零散 transition，消除 Safari/Firefox 全页重绘风暴）
+ */
+
+html[data-theme-switching='true'] *,
+html[data-theme-switching='true'] *::before,
+html[data-theme-switching='true'] *::after {
+  transition: none !important;
+}

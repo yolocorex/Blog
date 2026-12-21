@@ -23,7 +23,6 @@ interface ModalProps {
 }
 
 const SearchModal = ({ open, handleCancel }: ModalProps) => {
-  console.log('文章检索页面');
   // 局部loading
   const [loading, withLoading] = useLocalLoading();
 
@@ -51,23 +50,24 @@ const SearchModal = ({ open, handleCancel }: ModalProps) => {
         nextCursor,
         hasMore
       };
-    } else {
-      return {
-        list: [],
-        nextCursor: null,
-        hasMore: true
-      };
     }
+    // 关键词为空时明确返回 hasMore: false，防止哨兵元素反复触发无限渲染死循环
+    return {
+      list: [],
+      nextCursor: null,
+      hasMore: false
+    };
   };
 
-  // 使用 useInfiniteList 获取文章
+  // 使用 useArticleInfiniteList 获取文章（仅弹窗打开且有关键词时启用查询）
   const { list, sentinelRef } = useArticleInfiniteList<
     ArticleSearchParams,
     ArticleSearchResult['list'][number]
   >({
     queryKey,
-    query: keyword ? { keyword, limit: 10 } : { limit: 10 }, // 查询条件
-    fetcher: getArticles // 使用关键字查询文章的 fetcher
+    query: keyword ? { keyword, limit: 10 } : { limit: 10 },
+    fetcher: getArticles,
+    enabled: open && Boolean(keyword)
   });
 
   /**
@@ -81,7 +81,11 @@ const SearchModal = ({ open, handleCancel }: ModalProps) => {
 
     // 中文输入中，不触发搜索
     if (isComposingRef.current) return;
-    if (value.trim()) debouncedSearch(value.trim());
+    if (value.trim()) {
+      debouncedSearch(value.trim());
+    } else {
+      setKeyword('');
+    }
   };
 
   /**
@@ -124,7 +128,7 @@ const SearchModal = ({ open, handleCancel }: ModalProps) => {
     <>
       <Modal
         title="搜索文章"
-        width="70%"
+        width="min(720px, calc(100vw - 2rem))"
         classNames={{
           content: 'search-modal',
           header: 'search-modal-header',

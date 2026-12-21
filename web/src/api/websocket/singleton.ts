@@ -1,5 +1,6 @@
 import { WebSocketManager } from './manager';
 import { config } from '@/config';
+import { logger } from '@/utils/logger';
 
 /** WebSocket 单例管理器（绑定登录用户） */
 class WebSocketSingleton {
@@ -17,7 +18,7 @@ class WebSocketSingleton {
     if (!WebSocketSingleton.instance) {
       WebSocketSingleton.instance = new WebSocketManager(config.WEBSOCKET_URL + `?token=${token}`);
       WebSocketSingleton.instance.connect();
-      console.log('✅ WebSocket 单例已创建并连接');
+      logger.debug('WebSocket singleton initialized');
     }
     return WebSocketSingleton.instance;
   }
@@ -30,7 +31,7 @@ class WebSocketSingleton {
     if (WebSocketSingleton.instance) {
       WebSocketSingleton.instance.close();
       WebSocketSingleton.instance = null;
-      console.log('🛑 WebSocket 单例已关闭');
+      logger.debug('WebSocket singleton destroyed');
     }
   }
 }

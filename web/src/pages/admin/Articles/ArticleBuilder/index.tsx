@@ -7,7 +7,7 @@
  * @Description: 文章发布和修改界面
  */
 
-import { memo, useState, useRef, useEffect } from 'react';
+import { memo, useState, useRef, useEffect, useCallback } from 'react';
 import { Button, Modal, message } from 'antd';
 import BaseForm from '@/components/DynamicForm/BaseForm';
 import type { BaseFormItem, DynamicFormRef } from '@/components/DynamicForm/types';
@@ -72,19 +72,47 @@ const ArticleBuilder = ({ rowData, isEdit, cancel }: ArticleBuilderProp) => {
       options: []
     },
     {
-      label: '封面',
+      label: '封面（≤ 3MB）',
       name: 'image',
       type: 'uploadImg',
-      accept: 'image/png,image/jpeg,image/jpg',
+      accept: 'image/png,image/jpeg,image/jpg,image/webp',
+      maxSizeMB: 3,
       listType: 'picture-card'
     }
   ]);
   const formRef = useRef<DynamicFormRef<FormValues>>(null);
 
-  useEffect(() => {
-    getTags();
+  const draftPromptedRef = useRef(false);
 
-    if (!isEdit && draftContent.trim().length) {
+  /**
+   * 获取全部标签选项并在编辑模式下回填表单初始值
+   */
+  const getTags = useCallback(async () => {
+    const res = await api.tagApi.getTags({ pageNum: 1, pageSize: 100 });
+    const { list = [] } = res.data;
+    const tags = list.map((item) => ({
+      label: item.name,
+      value: item.id
+    }));
+
+    setFormItems((prev) =>
+      prev.map((item) => (item.name === 'tagIds' ? { ...item, options: tags } : item))
+    );
+
+    if (isEdit && rowData) {
+      const { id: _ignoredId, ...initValues } = rowData;
+      void _ignoredId;
+      formRef.current?.setFields(initValues);
+    }
+  }, [isEdit, rowData]);
+
+  useEffect(() => {
+    void getTags();
+  }, [getTags]);
+
+  useEffect(() => {
+    if (!isEdit && draftContent.trim().length > 0 && !draftPromptedRef.current) {
+      draftPromptedRef.current = true;
       Modal.confirm({
         title: '系统提示',
         content: '您有未发布的草稿，是否继续编辑？',
@@ -104,32 +132,7 @@ const ArticleBuilder = ({ rowData, isEdit, cancel }: ArticleBuilderProp) => {
         onCancel() {}
       });
     }
-  }, []);
-
-  /**
-   * @description: 获取所有标签
-   * @return {*}
-   */
-  const getTags = async () => {
-    const res = await api.tagApi.getTags({ pageNum: 1, pageSize: 1000 });
-    const { list = [] } = res.data;
-    const tags = list.map((item) => ({
-      label: item.name,
-      value: item.id
-    }));
-
-    // 获取全部标签
-    setFormItems((prev) =>
-      prev.map((item) => (item.name === 'tagIds' ? { ...item, options: tags } : item))
-    );
-
-    // 如果是编辑文章，设置表单初始值
-    if (isEdit && rowData) {
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { id, ...initVaules } = rowData;
-      formRef.current?.setFields(initVaules);
-    }
-  };
+  }, [isEdit, draftContent, dispatch]);
 
   /**
    * @description: 表单提交事件
@@ -148,13 +151,17 @@ const ArticleBuilder = ({ rowData, isEdit, cancel }: ArticleBuilderProp) => {
         // 优化处理：只有当内容或封面图片发生修改时才上传，避免不必要的网络请求
         if (!isEdit || (isEdit && rowData && rowData.content !== content!.trim()))
           formData.append('content', content!.trim());
+        const coverFile = image?.[0]?.originFileObj;
+        if (coverFile && coverFile.size > 3 * 1024 * 1024) {
+          message.warning('文章封面图片大小不能超过 3MB');
+          return;
+        }
         if (
-          image &&
-          image.length &&
+          coverFile &&
           (!isEdit ||
             (isEdit && rowData && JSON.stringify(rowData?.image) !== JSON.stringify(image)))
         )
-          formData.append('image', image[0].originFileObj!);
+          formData.append('image', coverFile);
 
         if (isEdit) {
           const { id, ...initValues } = rowData!;

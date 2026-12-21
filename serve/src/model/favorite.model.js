@@ -1,44 +1,72 @@
+/*
+ * @Description: 收藏记录表模型（64-bit 雪花主键、用户-文章唯一约束与游标分页覆盖索引）
+ */
 const { DataTypes } = require('sequelize');
-
 const sequelize = require('../db/sequelize');
+const { generateId } = require('../common/idGenerator');
+
+function snowflakeGetter(field) {
+  return function getSnowflakeString() {
+    const val = this.getDataValue(field);
+    return val === null || val === undefined ? null : String(val);
+  };
+}
 
 const Favorite = sequelize.define(
   'favorite',
   {
+    id: {
+      type: DataTypes.BIGINT.UNSIGNED,
+      primaryKey: true,
+      autoIncrement: false,
+      defaultValue: () => generateId(),
+      get: snowflakeGetter('id'),
+      comment: '收藏记录分布式雪花 ID（非自增）'
+    },
     userId: {
-      type: DataTypes.INTEGER,
+      type: DataTypes.BIGINT.UNSIGNED,
       allowNull: false,
-      comment: '收藏的用户ID',
+      get: snowflakeGetter('userId'),
+      comment: '收藏用户雪花 ID'
     },
     articleId: {
-      type: DataTypes.INTEGER,
+      type: DataTypes.BIGINT.UNSIGNED,
       allowNull: false,
-      comment: '收藏的文章ID',
-    },
+      get: snowflakeGetter('articleId'),
+      comment: '收藏文章雪花 ID'
+    }
   },
   {
+    paranoid: false,
     indexes: [
       {
+        name: 'uk_favorites_user_article',
         unique: true,
-        fields: ['user_id', 'article_id'],
+        fields: ['user_id', 'article_id']
       },
-    ],
-    paranoid: false, // 🚫 覆盖全局配置，使用硬删除
-  },
+      {
+        name: 'idx_favorites_user_created',
+        fields: ['user_id', 'created_at', 'id']
+      },
+      {
+        name: 'idx_favorites_article',
+        fields: ['article_id']
+      }
+    ]
+  }
 );
 
-// associate 解决循环依赖问题。当模型 A 关联模型 B，同时模型 B 又关联模型 A 时，associate 可以延迟关联的执行，避免循环引用报错。
-Favorite.associate = models => {
+Favorite.associate = (models) => {
   Favorite.belongsTo(models.article, {
     foreignKey: 'articleId',
     as: 'article',
-    onDelete: 'CASCADE', // 删除文章时，删除该文章下的所有收藏记录
+    constraints: false
   });
 
   Favorite.belongsTo(models.user, {
     foreignKey: 'userId',
     as: 'user',
-    onDelete: 'CASCADE', // 删除用户时，删除该用户的所有收藏记录
+    constraints: false
   });
 };
 

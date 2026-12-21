@@ -1,121 +1,94 @@
-const {
-  createTag,
-  getTagByName,
-  findAllTags,
-  updateTag,
-  removeTag,
-} = require('../service/tag.service');
-const {
-  tagsFindError,
-  tagAlreadyExists,
-  tagCreateError,
-  tagUpdateError,
-  tagDeleteError,
-  tagDoesNotExist,
-} = require('../constant/err.type');
+/*
+ * @Description: 文章标签控制器（支持 64-bit 雪花 ID、单删与批量删接口）
+ */
+const { isValidEntityId } = require('../common/idGenerator');
+const { AppError } = require('../common/AppError');
+const { createTag, findAllTags, updateTag, removeTag } = require('../service/tag.service');
 
 class TagController {
   /**
-   * @description: 创建标签
-   * @param {*} ctx 上下文对象
-   * @return {*}
+   * 创建文章标签（唯一性由前置 verifyTag 中间件保证）
    */
   async create(ctx) {
     const { name } = ctx.request.body;
     const { role } = ctx.state.user;
 
-    try {
-      // 创建标签
-      const res = await getTagByName(name);
-      if (res) {
-        return ctx.app.emit('error', tagAlreadyExists, ctx);
-      }
+    const newTag = await createTag(name, role);
+    if (!newTag) throw new Error('Create tag failed');
 
-      const newTag = await createTag(name, role);
-      if (!newTag) throw new Error();
-
-      // 返回创建结果
-      ctx.body = {
-        code: '200',
-        data: null,
-        message: '操作成功',
-      };
-    } catch (err) {
-      ctx.app.emit('error', tagCreateError, ctx);
-    }
+    ctx.ok({ id: String(newTag.id) }, '操作成功');
   }
 
   /**
-   * @description: 根据文章id、分类id查找标签列表
-   * @param {*} ctx 上下文对象
-   * @return {*}
+   * 分页查询标签列表（附带每条标签关联文章数）
    */
   async findAll(ctx) {
     const { pageNum = 1, pageSize = 10, name, createDate, isBuiltin } = ctx.query;
-    try {
-      const res = await findAllTags({
-        pageNum,
-        pageSize,
-        name,
-        createDate,
-        isBuiltin: isBuiltin ? (isBuiltin * 1 === 1 ? true : false) : undefined,
-      });
+    const normalizedBuiltin =
+      isBuiltin !== undefined && isBuiltin !== '' ? Number(isBuiltin) === 1 : undefined;
 
-      // 返回查询结果
-      ctx.body = ctx.body = {
-        code: '200',
-        data: res,
-        message: '操作成功',
-      };
-    } catch (err) {
-      ctx.app.emit('error', tagsFindError, ctx);
-    }
+    const res = await findAllTags({
+      pageNum,
+      pageSize,
+      name,
+      createDate,
+      isBuiltin: normalizedBuiltin
+    });
+
+    ctx.ok(res);
   }
 
   /**
-   * @description: 更新标签
-   * @param {*} ctx 上下文对象
-   * @return {*}
+   * 更新标签名称（PUT /api/v1/tags/:id）
    */
   async update(ctx) {
     const { name } = ctx.request.body;
     const { id } = ctx.request.params;
-    try {
-      const res = await updateTag({ id, name });
-      if (!res) throw new Error();
-
-      ctx.body = {
-        code: '200',
-        data: null,
-        message: '修改成功',
-      };
-    } catch (err) {
-      ctx.app.emit('error', tagUpdateError, ctx);
+    if (!isValidEntityId(id)) {
+      throw AppError.badRequest('资源 ID 格式不合法');
     }
+
+    const res = await updateTag({ id: String(id), name });
+    if (!res) throw AppError.notFound('标签不存在');
+
+    ctx.ok(null, '修改成功');
   }
 
   /**
-   * @description: 删除标签
-   * @param {*} ctx 上下文对象
-   * @return {*}
+   * 内部共享逻辑：按 ID 列表删除标签
+   */
+  async _removeByIds(ctx, ids) {
+    const res = await removeTag(ids.map(String));
+    if (!res) {
+      throw AppError.notFound('标签不存在');
+    }
+
+    ctx.ok(null, '删除成功');
+  }
+
+  /**
+   * 删除单个标签（DELETE /api/v1/tags/:id）
+   */
+  async removeById(ctx) {
+    const { id } = ctx.params;
+    if (!isValidEntityId(id)) {
+      throw AppError.badRequest('资源 ID 格式不合法');
+    }
+    return this._removeByIds(ctx, [String(id)]);
+  }
+
+  /**
+   * 批量删除标签（POST /api/v1/tags/batch-delete）
    */
   async remove(ctx) {
     const { ids } = ctx.request.body;
-    try {
-      const res = await removeTag(ids);
-      if (!res) {
-        return ctx.app.emit('error', tagDoesNotExist, ctx);
-      }
-
-      ctx.body = {
-        code: '200',
-        data: null,
-        message: '删除成功',
-      };
-    } catch (err) {
-      ctx.app.emit('error', tagDeleteError, ctx);
-    }
+    return this._removeByIds(ctx, ids);
   }
 }
 
-module.exports = new TagController();
+const controller = new TagController();
+['create', 'findAll', 'update', 'removeById', 'remove'].forEach((method) => {
+  controller[method] = controller[method].bind(controller);
+});
+
+module.exports = controller;

@@ -1,26 +1,107 @@
+/*
+ * @Description: 全局 Koa 错误响应处理器（严格映射 12 个正交错误码至标准 HTTP 状态，附带 requestId 并阻断原始堆栈泄露）
+ */
+const logger = require('../common/logger.js');
+const { ErrorCode, ErrorMeta } = require('../constant/err.type.js');
+
 const httpExceptionCode = {
-  200: 200, // 请求成功并返回数据
-  201: 201, // 请求成功并创建了资源
-  202: 202, // 请求已接收，但未立即处理完成
-  204: 204, // 请求成功，但无返回内容
-  400: 400, // 请求参数有误（缺少必填字段 / 参数格式错误 / 无法解析的 JSON 等）
-  401: 401, // 未认证或认证失败（缺少 token / token 过期 / token 无效）
-  403: 403, // 已认证，但权限不足（没有访问该资源的权限）
-  404: 404, // 资源不存在（接口路径错误 / 请求的资源被删除）
-  405: 405, // 请求方法不被允许（比如用 POST 请求了一个只支持 GET 的接口）
-  408: 408, // 客户端请求超时，服务器在规定时间内没收到完整请求
-  413: 413, // 请求体太大（比如文件上传超出服务器限制）
-  429: 429, // 请求过于频繁（触发了限流/防刷）
-  500: 500, // 服务器内部错误（未捕获异常、代码 bug、数据库错误等）
-  502: 502, // 网关错误（通常是 Nginx/反向代理连接后端失败）
-  503: 503, // 服务器暂时不可用（超载 / 维护 / 停机）
-  504: 504, // 网关超时（反向代理等待后端响应超时）
-  505: 505, // 服务器不支持请求中使用的 HTTP 协议版本
+  200: 200,
+  201: 201,
+  202: 202,
+  204: 204,
+  400: 400,
+  401: 401,
+  403: 403,
+  404: 404,
+  405: 405,
+  408: 408,
+  409: 409,
+  413: 413,
+  422: 422,
+  429: 429,
+  500: 500,
+  502: 502,
+  503: 503,
+  504: 504,
+  505: 505
 };
+
+/**
+ * 根据结构化错误对象解析对应 HTTP 状态码
+ *
+ * @param {object} err 结构化业务错误对象
+ * @returns {number} 标准 HTTP 状态码
+ */
+function resolveHttpStatus(err) {
+  if (typeof err.status === 'number' && httpExceptionCode[err.status]) {
+    return err.status;
+  }
+
+  const code = String(err.code || '');
+  if (ErrorMeta[code]?.status) return ErrorMeta[code].status;
+  if (httpExceptionCode[code]) return httpExceptionCode[code];
+  if (/^(400|401|403|404|409|422|429|500|502|503)\d{2}$/.test(code)) {
+    const prefix = Number(code.slice(0, 3));
+    return httpExceptionCode[prefix] || 200;
+  }
+  return 200;
+}
+
+/**
+ * 统一处理 ctx.app.emit('error', err, ctx) 事件，避免原始 Error 实例暴露底层堆栈
+ *
+ * @param {object|Error} err AppError 业务异常或运行时未捕获异常
+ * @param {import('koa').Context} ctx Koa 请求上下文
+ */
 module.exports = (err, ctx) => {
-  console.error('Error occurred:', err);
-  let status = 200;
-  if (err.code && httpExceptionCode[err.code]) status = httpExceptionCode[err.code];
+  const requestId = ctx.state?.requestId || '';
+
+  const isStructuredBizError =
+    err &&
+    typeof err === 'object' &&
+    typeof err.code === 'string' &&
+    (err.isAppError === true || !(err instanceof Error));
+
+  if (!isStructuredBizError) {
+    logger.error(
+      {
+        requestId,
+        path: ctx.path,
+        method: ctx.method,
+        err: err instanceof Error ? { message: err.message, stack: err.stack } : err
+      },
+      'unhandled_request_error'
+    );
+    ctx.status = 500;
+    ctx.body = {
+      code: ErrorCode.INTERNAL_ERROR,
+      message: ErrorMeta[ErrorCode.INTERNAL_ERROR].message,
+      data: null,
+      requestId,
+      timestamp: Date.now()
+    };
+    return;
+  }
+
+  const status = resolveHttpStatus(err);
+  if (status >= 500) {
+    logger.error(
+      { requestId, path: ctx.path, method: ctx.method, code: err.code, message: err.message },
+      'biz_5xx'
+    );
+  } else {
+    logger.warn(
+      { requestId, path: ctx.path, method: ctx.method, code: err.code, message: err.message },
+      'biz_error'
+    );
+  }
+
   ctx.status = status;
-  ctx.body = err;
+  ctx.body = {
+    code: err.code,
+    message: err.message || '请求失败',
+    data: err.data ?? null,
+    requestId,
+    timestamp: Date.now()
+  };
 };

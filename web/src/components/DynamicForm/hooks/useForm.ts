@@ -1,4 +1,5 @@
 import { Form } from 'antd';
+import { logger } from '@/utils/logger';
 import type { BaseFormItem as DynamicFormItem, EventParams, FormUpdateValues } from '../types';
 import { format } from '../types';
 import dayjs from 'dayjs';
@@ -104,8 +105,6 @@ export function useForm<TValues extends object>(
       }
 
       switch (formItem.type) {
-        case 'password':
-          break;
         case 'datePicker':
           finalValues[key] = (value as unknown as dayjs.Dayjs).format(
             format[formItem.picker || 'date']
@@ -142,7 +141,7 @@ export function useForm<TValues extends object>(
 
       form.setFieldsValue(updateValues);
     } catch (err) {
-      console.error(err);
+      logger.error('Failed to set form fields:', err);
     }
   };
 

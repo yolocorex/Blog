@@ -1,364 +1,711 @@
 /*
- * @Author: yolo
- * @Date: 2025-09-12 10:04:30
- * @LastEditors: yolo
- * @LastEditTime: 2026-05-01 16:31:27
- * @FilePath: /Blog/web/src/pages/admin/Users/index.tsx
- * @Description: 用户管理页面
+ * @Description: 后台用户管理页面（RBAC 角色分配、用户资料与社交链接维护、定时/永久禁言设置与一键解禁）
  */
 
-import { useState, useRef, useEffect } from 'react';
-import { Table, Tooltip, Button, Switch, Radio, message, Modal } from 'antd';
-import { DeleteOutlined, ReloadOutlined } from '@ant-design/icons';
-import type { TableColumnsType, TableProps, TablePaginationConfig, RadioChangeEvent } from 'antd';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Avatar,
+  Button,
+  DatePicker,
+  Form,
+  Input,
+  Modal,
+  Radio,
+  Select,
+  Space,
+  Table,
+  Tag,
+  Tooltip,
+  message
+} from 'antd';
+import {
+  CheckCircleOutlined,
+  DeleteOutlined,
+  EditOutlined,
+  GithubOutlined,
+  LockOutlined,
+  ReloadOutlined,
+  StopOutlined,
+  UnlockOutlined,
+  UserOutlined
+} from '@ant-design/icons';
+import type { TableColumnsType } from 'antd';
+import dayjs, { type Dayjs } from 'dayjs';
 import AdvancedForm from '@/components/DynamicForm/AdvancedForm';
+import GiteeIcon from '@/components/Icons/GiteeIcon';
 import type { AdvancedFormItem, DynamicFormRef } from '@/components/DynamicForm/types';
+import { useAdminTable } from '@/hooks/useAdminTable';
+import { useResponsive } from '@/hooks/useResponsive';
 import api from '@/api';
-
-type TableRowSelection<T extends object = object> = TableProps<T>['rowSelection'];
+import type { RoleOption } from '@/api/services/role';
 
 interface DataType {
-  id: number;
+  id: string;
   username: string;
   avatar: string;
   email: string;
+  bio?: string;
+  githubUrl?: string;
+  giteeUrl?: string;
+  roleId?: string;
+  roleCode?: string;
+  roleName?: string;
   role: number;
   banned: boolean;
+  bannedUntil?: string | null;
+  banReason?: string | null;
+  isLocked?: boolean;
+  lockType?: 'auto' | 'manual' | null;
+  lockedUntil?: string | null;
+  lockReason?: string | null;
+  failedLoginAttempts?: number;
+  articleCount?: number;
+  followerCount?: number;
+  followingCount?: number;
   createdAt: string;
   deletedAt: string | null;
 }
 
 interface SearchFormValues {
   username?: string;
-  role?: number;
+  roleId?: string;
   registerDate?: string[];
   isDeleted?: number;
+  lockStatus?: 'all' | 'locked' | 'normal';
 }
 
-interface FnParams {
-  pageNum: number;
-  pageSize: number;
-  username?: string;
-  registerDate?: string[];
-  role?: number;
-  banned?: boolean;
-  isDeleted?: number;
+type BanDurationPreset = '7d' | '15d' | '30d' | '365d' | 'custom' | 'permanent';
+type LockDurationPreset = '1h' | '24h' | '7d' | '30d' | 'custom' | 'permanent';
+
+interface BanFormValues {
+  preset: BanDurationPreset;
+  customUntil?: Dayjs | null;
+  banReason?: string;
 }
 
-const roleOptions = [
-  { label: '普通管理员', value: 2 },
-  { label: '普通用户', value: 3 }
+interface LockFormValues {
+  preset: LockDurationPreset;
+  customUntil?: Dayjs | null;
+  lockReason?: string;
+}
+
+interface EditProfileFormValues {
+  username: string;
+  bio?: string;
+  githubUrl?: string;
+  giteeUrl?: string;
+}
+
+const DEFAULT_ROLE_OPTIONS = [
+  { label: '普通管理员', value: '2' },
+  { label: '普通用户', value: '3' }
 ];
 
+const HTTP_URL_REGEX = /^https?:\/\/.+/i;
+
 const Users = () => {
-  // 用户查询表单对象
   const searchFormRef = useRef<DynamicFormRef<SearchFormValues>>(null);
-  // 用户列表数据
-  const [tableDatas, setTableDatas] = useState<DataType[]>([]);
-  // 表格数据加载状态
-  const [loading, setLoading] = useState<boolean>(false);
-  // 用户查询表单
-  const [searchOptions] = useState<AdvancedFormItem[]>([
-    {
-      label: '用户名',
-      name: 'username',
-      type: 'input',
-      labelCol: 6,
-      wrapperCol: 18
-    },
-    {
-      label: '角色',
-      name: 'role',
-      type: 'select',
-      options: [
-        { label: '普通管理员', value: 2 },
-        { label: '普通用户', value: 3 }
-      ],
-      labelCol: 6,
-      wrapperCol: 18
-    },
-    {
-      label: '注册时间',
-      name: 'registerDate',
-      type: 'rangePicker',
-      labelCol: 7,
-      wrapperCol: 17
-    },
-    {
-      label: '是否注销',
-      name: 'isDeleted',
-      type: 'select',
-      options: [
-        { label: '否', value: 0 },
-        { label: '是', value: 1 }
-      ],
-      labelCol: 7,
-      wrapperCol: 17
-    }
-  ]);
-  // 表格列配置
-  const [columns] = useState<TableColumnsType<DataType>>([
-    {
-      title: '用户头像',
-      dataIndex: 'avatar',
-      align: 'center',
-      render: (value) =>
-        value ? (
-          <img
-            src={value}
-            alt=""
-            style={{ width: '44px', height: '44px', objectFit: 'cover', borderRadius: '50%' }}
-          />
-        ) : (
-          ''
-        )
-    },
-    {
-      title: '用户名',
-      dataIndex: 'username',
-      align: 'center',
-      render: (value, record) => (
-        <>
-          <span style={record.deletedAt ? { color: 'red' } : {}}>{value}</span>
-        </>
-      )
-    },
-    { title: '邮箱', dataIndex: 'email', align: 'center' },
-    {
-      title: '角色',
-      dataIndex: 'role',
-      align: 'center',
-      render: (value, record) => (
-        <Radio.Group
-          options={roleOptions}
-          onChange={(e) => handleRoleChange(e, record.id)}
-          defaultValue={value}
-        />
-      )
-    },
-    {
-      title: '是否禁言',
-      dataIndex: 'banned',
-      align: 'center',
-      render: (value, record) => (
-        <Switch
-          checkedChildren="是"
-          unCheckedChildren="否"
-          defaultChecked={value}
-          onChange={(checked) => handleBannedChange(checked, record.id)}
-        />
-      )
-    },
-    { title: '注册时间', dataIndex: 'createdAt', align: 'center' },
-    { title: '注销时间', dataIndex: 'deletedAt', align: 'center' },
-    {
-      title: '操作',
-      dataIndex: 'action',
-      align: 'center',
-      fixed: 'right',
-      width: 80,
-      render: (_, record) => (
-        <>
-          {record.deletedAt ? (
-            <Tooltip placement="bottom" title="恢复用户">
-              <Button
-                shape="circle"
-                onClick={() => restoreUsers([record.id])}
-                color="primary"
-                variant="outlined"
-                icon={<ReloadOutlined />}
-              />
-            </Tooltip>
-          ) : (
-            <Tooltip placement="bottom" title="删除用户">
-              <Button
-                shape="circle"
-                onClick={() => deleteUsers([record.id])}
-                danger
-                icon={<DeleteOutlined />}
-              />
-            </Tooltip>
-          )}
-        </>
-      )
-    }
-  ]);
-  // 用户分页参数
-  const [pagination, setPagination] = useState({
-    pageNum: 1, // 当前页
-    pageSize: 10, // 每页条数
-    total: 0 // 总条数（后端返回）
-  });
-  // 用户批量处理key
-  const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
+  const { isMobile } = useResponsive();
+  const [roleOptions, setRoleOptions] =
+    useState<{ label: string; value: string }[]>(DEFAULT_ROLE_OPTIONS);
+
+  // 编辑用户资料弹窗
+  const [editingUser, setEditingUser] = useState<DataType | null>(null);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileForm] = Form.useForm<EditProfileFormValues>();
+
+  // 定时/永久禁言设置弹窗
+  const [banTarget, setBanTarget] = useState<DataType | null>(null);
+  const [banSaving, setBanSaving] = useState(false);
+  const [banForm] = Form.useForm<BanFormValues>();
+  const watchedBanPreset = Form.useWatch('preset', banForm);
+
+  // 定时/永久锁定禁止登录设置弹窗
+  const [lockTarget, setLockTarget] = useState<DataType | null>(null);
+  const [lockSaving, setLockSaving] = useState(false);
+  const [lockForm] = Form.useForm<LockFormValues>();
+  const watchedLockPreset = Form.useWatch('preset', lockForm);
 
   useEffect(() => {
-    getUsers({ pageNum: 1, pageSize: 10 });
+    api.roleApi
+      .getRoleOptions()
+      .then((res) => {
+        const list = (res.data || [])
+          .filter((r: RoleOption) => r.code !== 'guest')
+          .map((r: RoleOption) => ({ label: r.name, value: String(r.id) }));
+        if (list.length > 0) setRoleOptions(list);
+      })
+      .catch(() => {
+        // 保留兜底选项
+      });
   }, []);
 
-  /**
-   * @description: 调取用户分页查询接口
-   * @param {*} params 参数报文
-   * @return {*}
-   */
-  const getUsers = async (values: FnParams) => {
-    const { username, role, banned, registerDate, pageNum = 1, pageSize = 10, isDeleted } = values;
-    const params = {
-      username,
-      role,
-      banned,
-      registerDate: registerDate ? registerDate.join() : registerDate,
-      isDeleted,
-      pageNum,
-      pageSize
-    };
-    setLoading(true);
-    const res = await api.userApi.getUsers(params);
-    const { list, total } = res.data;
-    if (total > 0 && !list.length) {
-      getUsers({ username, role, banned, registerDate, pageNum: 1, pageSize, isDeleted });
-      return;
+  const searchOptions = useMemo<AdvancedFormItem[]>(
+    () => [
+      {
+        label: '用户名',
+        name: 'username',
+        type: 'input',
+        labelCol: 6,
+        wrapperCol: 18
+      },
+      {
+        label: '角色',
+        name: 'roleId',
+        type: 'select',
+        options: roleOptions,
+        labelCol: 6,
+        wrapperCol: 18
+      },
+      {
+        label: '注册时间',
+        name: 'registerDate',
+        type: 'rangePicker',
+        labelCol: 7,
+        wrapperCol: 17
+      },
+      {
+        label: '是否注销',
+        name: 'isDeleted',
+        type: 'select',
+        options: [
+          { label: '否', value: 0 },
+          { label: '是', value: 1 }
+        ],
+        labelCol: 7,
+        wrapperCol: 17
+      },
+      {
+        label: '登录状态',
+        name: 'lockStatus',
+        type: 'select',
+        options: [
+          { label: '正常', value: 'normal' },
+          { label: '已锁定', value: 'locked' }
+        ],
+        labelCol: 7,
+        wrapperCol: 17
+      }
+    ],
+    [roleOptions]
+  );
+
+  const fetcher = useCallback(
+    async (values: Partial<SearchFormValues> & { pageNum: number; pageSize: number }) => {
+      const { username, roleId, registerDate, isDeleted, lockStatus, pageNum, pageSize } = values;
+      const res = await api.userApi.getUsers({
+        username,
+        roleId,
+        registerDate: registerDate ? registerDate.join() : undefined,
+        isDeleted,
+        lockStatus,
+        pageNum,
+        pageSize
+      });
+      return { list: res.data.list, total: res.data.total };
+    },
+    []
+  );
+
+  const {
+    dataSource,
+    loading,
+    tablePagination,
+    selectedIds,
+    rowSelection,
+    handleSearch,
+    handleTableChange,
+    reload,
+    clearSelection
+  } = useAdminTable<DataType, SearchFormValues>({ fetcher });
+
+  const handleRoleChange = useCallback(
+    async (nextRoleId: string, id: string) => {
+      const res = await api.userApi.adminUpdateUser(id, { roleId: nextRoleId });
+      message.success(res.message);
+      reload();
+    },
+    [reload]
+  );
+
+  const openLockModal = useCallback(
+    (record: DataType) => {
+      setLockTarget(record);
+      lockForm.setFieldsValue({
+        preset: record.isLocked && !record.lockedUntil ? 'permanent' : '24h',
+        customUntil: record.lockedUntil ? dayjs(record.lockedUntil) : null,
+        lockReason: record.lockReason || ''
+      });
+    },
+    [lockForm]
+  );
+
+  const handleSubmitLock = useCallback(async () => {
+    if (!lockTarget) return;
+    const values = await lockForm.validateFields();
+    let lockedUntil: string | null = null;
+    if (values.preset === '1h') {
+      lockedUntil = dayjs().add(1, 'hour').toISOString();
+    } else if (values.preset === '24h') {
+      lockedUntil = dayjs().add(24, 'hour').toISOString();
+    } else if (values.preset === '7d') {
+      lockedUntil = dayjs().add(7, 'day').toISOString();
+    } else if (values.preset === '30d') {
+      lockedUntil = dayjs().add(30, 'day').toISOString();
+    } else if (values.preset === 'custom') {
+      if (!values.customUntil || values.customUntil.valueOf() <= Date.now()) {
+        message.warning('自定义锁定到期时间必须晚于当前时间');
+        return;
+      }
+      lockedUntil = values.customUntil.toISOString();
     }
-    setPagination({ pageNum, pageSize, total });
-    setTableDatas(list);
-    setLoading(false);
+
+    setLockSaving(true);
+    try {
+      const res = await api.userApi.lockUser(lockTarget.id, {
+        lockedUntil,
+        lockReason: values.lockReason?.trim() || ''
+      });
+      message.success(res.message || '账号已锁定并强制下线');
+      setLockTarget(null);
+      reload();
+    } finally {
+      setLockSaving(false);
+    }
+  }, [lockTarget, lockForm, reload]);
+
+  const handleUnlock = useCallback(
+    (record: DataType) => {
+      Modal.confirm({
+        title: `解除账号锁定 - ${record.username}`,
+        content: '解除锁定后将同步清空防暴力破解失败计数，该用户可立即重新登录。确定继续吗？',
+        okText: '确认解锁',
+        cancelText: '取消',
+        async onOk() {
+          const res = await api.userApi.unlockUser(record.id);
+          message.success(res.message || '已解除该账号锁定');
+          reload();
+        }
+      });
+    },
+    [reload]
+  );
+
+  const openEditProfile = useCallback(
+    (record: DataType) => {
+      setEditingUser(record);
+      profileForm.setFieldsValue({
+        username: record.username,
+        bio: record.bio || '',
+        githubUrl: record.githubUrl || '',
+        giteeUrl: record.giteeUrl || ''
+      });
+    },
+    [profileForm]
+  );
+
+  const handleSaveProfile = async () => {
+    if (!editingUser) return;
+    const values = await profileForm.validateFields();
+    setProfileSaving(true);
+    try {
+      const res = await api.userApi.adminUpdateUser(editingUser.id, {
+        username: values.username.trim(),
+        bio: (values.bio || '').trim(),
+        githubUrl: (values.githubUrl || '').trim(),
+        giteeUrl: (values.giteeUrl || '').trim()
+      });
+      message.success(res.message);
+      setEditingUser(null);
+      reload();
+    } finally {
+      setProfileSaving(false);
+    }
   };
 
-  /**
-   * @description: 用户查询
-   * @param {SearchFormValues} values
-   * @return {*}
-   */
-  const handleSearch = (values: SearchFormValues) => {
-    getUsers({ ...values, pageNum: 1, pageSize: pagination.pageSize });
+  const openBanModal = useCallback(
+    (record: DataType) => {
+      setBanTarget(record);
+      banForm.setFieldsValue({
+        preset: record.banned && !record.bannedUntil ? 'permanent' : '7d',
+        customUntil: record.bannedUntil ? dayjs(record.bannedUntil) : dayjs().add(7, 'day'),
+        banReason: record.banReason || ''
+      });
+    },
+    [banForm]
+  );
+
+  const handleSubmitBan = async () => {
+    if (!banTarget) return;
+    const values = await banForm.validateFields();
+    let bannedUntil: string | null = null;
+    const now = dayjs();
+
+    if (values.preset === '7d') bannedUntil = now.add(7, 'day').toISOString();
+    else if (values.preset === '15d') bannedUntil = now.add(15, 'day').toISOString();
+    else if (values.preset === '30d') bannedUntil = now.add(30, 'day').toISOString();
+    else if (values.preset === '365d') bannedUntil = now.add(365, 'day').toISOString();
+    else if (values.preset === 'custom') {
+      if (!values.customUntil || values.customUntil.isBefore(now)) {
+        message.warning('请选择晚于当前时间的禁言截止时间');
+        return;
+      }
+      bannedUntil = values.customUntil.toISOString();
+    } else {
+      bannedUntil = null;
+    }
+
+    setBanSaving(true);
+    try {
+      const res = await api.userApi.adminUpdateUser(banTarget.id, {
+        banned: true,
+        bannedUntil,
+        banReason: (values.banReason || '').trim() || null
+      });
+      message.success(res.message || '已设置禁言');
+      setBanTarget(null);
+      reload();
+    } finally {
+      setBanSaving(false);
+    }
   };
 
-  /**
-   * @description: 表格复选框勾选事件
-   * @param {React} newSelectedRowKeys 复选框勾选行key数组
-   * @return {*}
-   */
-  const onSelectChange = (newSelectedRowKeys: React.Key[]) => {
-    setSelectedRowKeys(newSelectedRowKeys);
-  };
+  const handleUnban = useCallback(
+    async (record: DataType) => {
+      const res = await api.userApi.adminUpdateUser(record.id, {
+        banned: false,
+        bannedUntil: null,
+        banReason: null
+      });
+      message.success(res.message || '已解除禁言');
+      reload();
+    },
+    [reload]
+  );
 
-  // 表格行可选择配置
-  const rowSelection: TableRowSelection<DataType> = {
-    selectedRowKeys,
-    fixed: 'left',
-    onChange: onSelectChange
-  };
+  const confirmOperateUsers = useCallback(
+    (ids: string[] | null, type: 'delete' | 'restore') => {
+      const targetIds = ids ?? selectedIds;
+      if (!targetIds.length) return;
 
-  /**
-   * @description: 分页、排序、筛选变化时触发
-   * @param {TablePaginationConfig} value
-   * @return {*}
-   */
-  const handlePaginationChange = (value: TablePaginationConfig) => {
-    const { current: pageNum = 1, pageSize = 10, total = 0 } = value;
-    setPagination({
-      pageNum,
-      pageSize,
-      total
-    });
+      Modal.confirm({
+        title: '系统提示',
+        content: type === 'delete' ? '您确定要删除该用户吗?' : '您确定要恢复该用户吗?',
+        okText: '确认',
+        cancelText: '取消',
+        async onOk() {
+          const fn = type === 'restore' ? api.userApi.restoreUser : api.userApi.deleteUser;
+          const res = await fn({ ids: targetIds });
+          message.success(res.message);
+          clearSelection();
+          reload();
+        }
+      });
+    },
+    [selectedIds, clearSelection, reload]
+  );
 
-    searchFormRef.current?.validateForm().then((values) => {
-      getUsers({ ...values, pageNum, pageSize });
-    });
-  };
-
-  /**
-   * @description: 修改用户角色
-   * @param {RadioChangeEvent} e 单选框事件对象
-   * @param {number} id 用户id
-   * @return {*}
-   */
-  const handleRoleChange = async (e: RadioChangeEvent, id: number) => {
-    const res = await api.userApi.updateUser({ userId: id, role: e.target.value });
-    message.success(res.message);
-
-    getUsers({ pageNum: pagination.pageNum, pageSize: pagination.pageSize });
-  };
-
-  /**
-   * @description: 修改用户禁言状态
-   * @param {boolean} checked 开关状态
-   * @param {number} id 用户id
-   * @return {*}
-   */
-  const handleBannedChange = async (checked: boolean, id: number) => {
-    const res = await api.userApi.updateUser({ userId: id, banned: checked });
-    message.success(res.message);
-
-    getUsers({ pageNum: pagination.pageNum, pageSize: pagination.pageSize });
-  };
-
-  /**
-   * @description: 用户删除或恢复操作
-   * @param {object} params 参数对象
-   * @param {'delete' | 'restore'} type 操作类型 delete 删除用户 restore 恢复用户
-   * @return {*}
-   */
-  const operateUsers = async (params: { ids: number[] }, type: 'delete' | 'restore') => {
-    let fn = api.userApi.deleteUser;
-    if (type === 'restore') fn = api.userApi.restoreUser;
-
-    const res = await fn(params);
-    message.success(res.message);
-
-    // 清空已选择的用户
-    setSelectedRowKeys([]);
-    // 重新获取用户列表
-    getUsers({ pageNum: pagination.pageNum, pageSize: pagination.pageSize });
-  };
-
-  /**
-   * @description: 删除用户
-   * @param {number} ids 用户id数组
-   * @return {*}
-   */
-  const deleteUsers = (ids: number[] | null) => {
-    Modal.confirm({
-      title: '系统提示',
-      content: '您确定要删除该用户吗?',
-      okText: '确认',
-      cancelText: '取消',
-      onOk() {
-        const params = {
-          ids: ids ? ids : (selectedRowKeys as number[])
-        };
-
-        operateUsers(params, 'delete');
+  const columns = useMemo<TableColumnsType<DataType>>(
+    () => [
+      {
+        title: '用户',
+        dataIndex: 'username',
+        width: 190,
+        render: (value: string, record) => (
+          <Space size={10}>
+            <Avatar size={36} src={record.avatar || undefined} icon={<UserOutlined />} />
+            <div>
+              <div
+                style={{
+                  fontWeight: 600,
+                  color: record.deletedAt ? 'var(--yolo-danger)' : undefined
+                }}
+              >
+                {value}
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--yolo-text-secondary)' }}>
+                {record.email}
+              </div>
+            </div>
+          </Space>
+        )
       },
-      onCancel() {}
-    });
-  };
-
-  /**
-   * @description: 恢复用户
-   * @param {number[]} ids 用户id数组
-   * @return {*}
-   */
-  const restoreUsers = (ids: number[] | null) => {
-    Modal.confirm({
-      title: '系统提示',
-      content: '您确定要恢复该用户吗?',
-      okText: '确认',
-      cancelText: '取消',
-      onOk() {
-        const params = {
-          ids: ids ? ids : (selectedRowKeys as number[])
-        };
-
-        operateUsers(params, 'restore');
+      {
+        title: '资料与社交',
+        key: 'social',
+        width: 220,
+        render: (_, record) => (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <div
+              style={{
+                fontSize: 12,
+                color: 'var(--yolo-text-secondary)',
+                maxWidth: 200,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap'
+              }}
+              title={record.bio || ''}
+            >
+              {record.bio || '未设置个性签名'}
+            </div>
+            <Space size={6}>
+              {record.githubUrl && (
+                <Tooltip title={record.githubUrl}>
+                  <a href={record.githubUrl} target="_blank" rel="noopener noreferrer">
+                    <Tag icon={<GithubOutlined />} style={{ marginInlineEnd: 0 }}>
+                      GitHub
+                    </Tag>
+                  </a>
+                </Tooltip>
+              )}
+              {record.giteeUrl && (
+                <Tooltip title={record.giteeUrl}>
+                  <a href={record.giteeUrl} target="_blank" rel="noopener noreferrer">
+                    <Tag icon={<GiteeIcon />} style={{ marginInlineEnd: 0 }}>
+                      Gitee
+                    </Tag>
+                  </a>
+                </Tooltip>
+              )}
+            </Space>
+          </div>
+        )
       },
-      onCancel() {}
-    });
-  };
+      {
+        title: '创作与粉丝',
+        key: 'stats',
+        align: 'center',
+        width: 150,
+        render: (_, record) => (
+          <div
+            style={{
+              display: 'inline-flex',
+              gap: 10,
+              fontSize: 12,
+              fontVariantNumeric: 'tabular-nums',
+              color: 'var(--yolo-text-secondary)'
+            }}
+          >
+            <span>文章 {record.articleCount ?? 0}</span>
+            <span>粉丝 {record.followerCount ?? 0}</span>
+            <span>关注 {record.followingCount ?? 0}</span>
+          </div>
+        )
+      },
+      {
+        title: 'RBAC 角色',
+        dataIndex: 'roleId',
+        align: 'center',
+        width: 160,
+        render: (value: string | undefined, record) =>
+          record.roleCode === 'super_admin' ? (
+            <Tag color="red">{record.roleName || '超级管理员'}</Tag>
+          ) : (
+            <Select
+              size="small"
+              style={{ width: 132 }}
+              options={roleOptions}
+              value={value ? String(value) : String(record.role)}
+              onChange={(nextVal) => void handleRoleChange(nextVal, record.id)}
+            />
+          )
+      },
+      {
+        title: '禁言状态',
+        dataIndex: 'banned',
+        align: 'center',
+        width: 180,
+        render: (value: boolean, record) => {
+          if (!value) {
+            return (
+              <Space size={6}>
+                <Tag color="green" style={{ marginInlineEnd: 0 }}>
+                  正常
+                </Tag>
+                <Button
+                  type="link"
+                  size="small"
+                  style={{ padding: 0 }}
+                  onClick={() => openBanModal(record)}
+                >
+                  禁言
+                </Button>
+              </Space>
+            );
+          }
+
+          const untilLabel = record.bannedUntil
+            ? `至 ${dayjs(record.bannedUntil).format('MM-DD HH:mm')}`
+            : '永久禁言';
+
+          return (
+            <Space direction="vertical" size={2} align="center">
+              <Tooltip title={record.banReason ? `原因：${record.banReason}` : untilLabel}>
+                <Tag color="error" icon={<StopOutlined />} style={{ marginInlineEnd: 0 }}>
+                  {untilLabel}
+                </Tag>
+              </Tooltip>
+              <Space size={8}>
+                <Button
+                  type="link"
+                  size="small"
+                  style={{ padding: 0, height: 'auto', fontSize: 12 }}
+                  onClick={() => openBanModal(record)}
+                >
+                  调整时长
+                </Button>
+                <Button
+                  type="link"
+                  size="small"
+                  style={{ padding: 0, height: 'auto', fontSize: 12 }}
+                  icon={<CheckCircleOutlined />}
+                  onClick={() => void handleUnban(record)}
+                >
+                  解禁
+                </Button>
+              </Space>
+            </Space>
+          );
+        }
+      },
+      {
+        title: '登录安全',
+        dataIndex: 'isLocked',
+        align: 'center',
+        width: 190,
+        render: (value: boolean | undefined, record) => {
+          const isSuper = record.roleCode === 'super_admin' || Number(record.role) === 1;
+          if (!value) {
+            return (
+              <Space size={6}>
+                <Tag color="green" style={{ marginInlineEnd: 0 }}>
+                  正常
+                </Tag>
+                {!isSuper && (
+                  <Button
+                    type="link"
+                    size="small"
+                    danger
+                    style={{ padding: 0 }}
+                    icon={<LockOutlined />}
+                    onClick={() => openLockModal(record)}
+                  >
+                    锁定
+                  </Button>
+                )}
+              </Space>
+            );
+          }
+
+          const isAuto = record.lockType === 'auto';
+          const untilLabel = record.lockedUntil
+            ? `至 ${dayjs(record.lockedUntil).format('MM-DD HH:mm')}`
+            : '永久锁定';
+          const tooltipText = [
+            isAuto ? '触发方式：防暴力破解自动锁定' : '触发方式：管理员手动锁定',
+            record.lockedUntil
+              ? `解锁时间：${dayjs(record.lockedUntil).format('YYYY-MM-DD HH:mm')}`
+              : '解锁时间：需管理员手动解除',
+            record.failedLoginAttempts ? `连续失败：${record.failedLoginAttempts} 次` : '',
+            record.lockReason ? `原因：${record.lockReason}` : ''
+          ]
+            .filter(Boolean)
+            .join(' | ');
+
+          return (
+            <Space direction="vertical" size={2} align="center">
+              <Tooltip title={tooltipText}>
+                <Tag
+                  color={isAuto ? 'warning' : 'error'}
+                  icon={<LockOutlined />}
+                  style={{ marginInlineEnd: 0 }}
+                >
+                  {isAuto ? `暴破锁定 · ${untilLabel}` : untilLabel}
+                </Tag>
+              </Tooltip>
+              <Space size={8}>
+                {!isSuper && (
+                  <Button
+                    type="link"
+                    size="small"
+                    style={{ padding: 0, height: 'auto', fontSize: 12 }}
+                    onClick={() => openLockModal(record)}
+                  >
+                    调整时长
+                  </Button>
+                )}
+                <Button
+                  type="link"
+                  size="small"
+                  style={{ padding: 0, height: 'auto', fontSize: 12 }}
+                  icon={<UnlockOutlined />}
+                  onClick={() => handleUnlock(record)}
+                >
+                  解锁
+                </Button>
+              </Space>
+            </Space>
+          );
+        }
+      },
+      { title: '注册时间', dataIndex: 'createdAt', align: 'center', width: 165 },
+      {
+        title: '操作',
+        dataIndex: 'action',
+        align: 'center',
+        fixed: 'right',
+        width: 120,
+        render: (_, record) => (
+          <Space size={6}>
+            <Tooltip title="编辑用户资料">
+              <Button
+                size="small"
+                shape="circle"
+                icon={<EditOutlined />}
+                onClick={() => openEditProfile(record)}
+              />
+            </Tooltip>
+            {record.deletedAt ? (
+              <Tooltip title="恢复用户">
+                <Button
+                  size="small"
+                  shape="circle"
+                  onClick={() => confirmOperateUsers([record.id], 'restore')}
+                  color="primary"
+                  variant="outlined"
+                  icon={<ReloadOutlined />}
+                />
+              </Tooltip>
+            ) : (
+              <Tooltip title="删除用户">
+                <Button
+                  size="small"
+                  shape="circle"
+                  onClick={() => confirmOperateUsers([record.id], 'delete')}
+                  danger
+                  icon={<DeleteOutlined />}
+                />
+              </Tooltip>
+            )}
+          </Space>
+        )
+      }
+    ],
+    [
+      roleOptions,
+      handleRoleChange,
+      openBanModal,
+      handleUnban,
+      openLockModal,
+      handleUnlock,
+      openEditProfile,
+      confirmOperateUsers
+    ]
+  );
 
   return (
     <div className="user-manage-container">
-      {/* 查询表单 */}
       <AdvancedForm<SearchFormValues>
         formItems={searchOptions}
         handleSubmit={handleSearch}
@@ -371,9 +718,8 @@ const Users = () => {
           <Button
             danger
             icon={<DeleteOutlined />}
-            disabled={selectedRowKeys.length ? false : true}
-            onClick={() => deleteUsers(null)}
-            style={{ marginRight: '0.75rem' }}
+            disabled={!selectedIds.length}
+            onClick={() => confirmOperateUsers(null, 'delete')}
           >
             批量删除
           </Button>
@@ -382,8 +728,8 @@ const Users = () => {
             color="primary"
             variant="outlined"
             icon={<ReloadOutlined />}
-            disabled={selectedRowKeys.length ? false : true}
-            onClick={() => restoreUsers(null)}
+            disabled={!selectedIds.length}
+            onClick={() => confirmOperateUsers(null, 'restore')}
           >
             批量恢复
           </Button>
@@ -393,20 +739,181 @@ const Users = () => {
           rowKey="id"
           rowSelection={rowSelection}
           columns={columns}
-          dataSource={tableDatas}
+          dataSource={dataSource}
           scroll={{ x: 'max-content' }}
+          size={isMobile ? 'small' : 'middle'}
           loading={loading}
-          pagination={{
-            current: pagination.pageNum,
-            pageSize: pagination.pageSize,
-            total: pagination.total,
-            showSizeChanger: true, // 是否可切换 pageSize
-            showQuickJumper: true, // 是否可快速跳页
-            showTotal: (total) => `共 ${total} 条`
-          }}
-          onChange={handlePaginationChange}
+          pagination={{ ...tablePagination, simple: isMobile }}
+          onChange={handleTableChange}
         />
       </div>
+
+      {/* 编辑用户资料弹窗 */}
+      <Modal
+        title={editingUser ? `维护用户资料 - ${editingUser.username}` : '维护用户资料'}
+        open={Boolean(editingUser)}
+        confirmLoading={profileSaving}
+        onOk={() => void handleSaveProfile()}
+        onCancel={() => setEditingUser(null)}
+        destroyOnHidden
+      >
+        <Form form={profileForm} layout="vertical">
+          <Form.Item
+            label="用户名"
+            name="username"
+            rules={[
+              { required: true, message: '请输入用户名' },
+              {
+                pattern: /^[\u4e00-\u9fa5a-zA-Z0-9-_]{4,16}$/,
+                message: '用户名由中文、字母、横杠和下划线组成，长度 4-16 位'
+              }
+            ]}
+          >
+            <Input maxLength={16} />
+          </Form.Item>
+          <Form.Item label="个性签名" name="bio">
+            <Input.TextArea rows={3} maxLength={255} showCount placeholder="用户个性签名" />
+          </Form.Item>
+          <Form.Item
+            label="GitHub 地址"
+            name="githubUrl"
+            rules={[
+              {
+                validator: (_, val) =>
+                  !val || HTTP_URL_REGEX.test(String(val).trim())
+                    ? Promise.resolve()
+                    : Promise.reject(new Error('必须以 http:// 或 https:// 开头'))
+              }
+            ]}
+          >
+            <Input prefix={<GithubOutlined />} allowClear placeholder="https://github.com/..." />
+          </Form.Item>
+          <Form.Item
+            label="Gitee 地址"
+            name="giteeUrl"
+            rules={[
+              {
+                validator: (_, val) =>
+                  !val || HTTP_URL_REGEX.test(String(val).trim())
+                    ? Promise.resolve()
+                    : Promise.reject(new Error('必须以 http:// 或 https:// 开头'))
+              }
+            ]}
+          >
+            <Input prefix={<GiteeIcon />} allowClear placeholder="https://gitee.com/..." />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      {/* 定时 / 永久禁言配置弹窗 */}
+      <Modal
+        title={banTarget ? `禁言设置 - ${banTarget.username}` : '禁言设置'}
+        open={Boolean(banTarget)}
+        confirmLoading={banSaving}
+        okText="确认禁言"
+        okButtonProps={{ danger: true }}
+        onOk={() => void handleSubmitBan()}
+        onCancel={() => setBanTarget(null)}
+        destroyOnHidden
+      >
+        <Form form={banForm} layout="vertical">
+          <Form.Item
+            label="禁言时长"
+            name="preset"
+            rules={[{ required: true, message: '请选择禁言时长' }]}
+          >
+            <Radio.Group optionType="button" buttonStyle="solid">
+              <Space wrap size={[8, 8]}>
+                <Radio.Button value="7d">一周（7天）</Radio.Button>
+                <Radio.Button value="15d">半个月（15天）</Radio.Button>
+                <Radio.Button value="30d">一个月（30天）</Radio.Button>
+                <Radio.Button value="365d">一年（365天）</Radio.Button>
+                <Radio.Button value="custom">自定义时间</Radio.Button>
+                <Radio.Button value="permanent">永久禁言</Radio.Button>
+              </Space>
+            </Radio.Group>
+          </Form.Item>
+
+          {watchedBanPreset === 'custom' && (
+            <Form.Item
+              label="自定义禁言截止时间"
+              name="customUntil"
+              rules={[{ required: true, message: '请选择禁言截止时间' }]}
+            >
+              <DatePicker
+                showTime
+                style={{ width: '100%' }}
+                disabledDate={(current) => Boolean(current && current < dayjs().startOf('day'))}
+                placeholder="选择禁言到期时间"
+              />
+            </Form.Item>
+          )}
+
+          <Form.Item label="禁言原因（选填，将提示给被禁言用户）" name="banReason">
+            <Input.TextArea
+              rows={3}
+              maxLength={255}
+              showCount
+              placeholder="例如：发布违规广告或不当言论"
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      {/* 定时 / 永久账户锁定禁止登录配置弹窗 */}
+      <Modal
+        title={lockTarget ? `锁定账户禁止登录 - ${lockTarget.username}` : '锁定账户禁止登录'}
+        open={Boolean(lockTarget)}
+        confirmLoading={lockSaving}
+        okText="确认锁定并踢下线"
+        okButtonProps={{ danger: true }}
+        onOk={() => void handleSubmitLock()}
+        onCancel={() => setLockTarget(null)}
+        destroyOnHidden
+      >
+        <Form form={lockForm} layout="vertical">
+          <Form.Item
+            label="锁定时长（锁定后该账号将立即被强制下线且禁止登录）"
+            name="preset"
+            rules={[{ required: true, message: '请选择锁定时长' }]}
+          >
+            <Radio.Group optionType="button" buttonStyle="solid">
+              <Space wrap size={[8, 8]}>
+                <Radio.Button value="1h">1 小时</Radio.Button>
+                <Radio.Button value="24h">24 小时</Radio.Button>
+                <Radio.Button value="7d">7 天</Radio.Button>
+                <Radio.Button value="30d">30 天</Radio.Button>
+                <Radio.Button value="custom">自定义时间</Radio.Button>
+                <Radio.Button value="permanent">永久锁定</Radio.Button>
+              </Space>
+            </Radio.Group>
+          </Form.Item>
+
+          {watchedLockPreset === 'custom' && (
+            <Form.Item
+              label="自定义锁定截止时间"
+              name="customUntil"
+              rules={[{ required: true, message: '请选择锁定截止时间' }]}
+            >
+              <DatePicker
+                showTime
+                style={{ width: '100%' }}
+                disabledDate={(current) => Boolean(current && current < dayjs().startOf('day'))}
+                placeholder="选择锁定到期时间"
+              />
+            </Form.Item>
+          )}
+
+          <Form.Item label="锁定原因（选填，登录拦截时将提示给用户）" name="lockReason">
+            <Input.TextArea
+              rows={3}
+              maxLength={255}
+              showCount
+              placeholder="例如：账号存在异常登录风险或严重违反社区规范"
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
     </div>
   );
 };

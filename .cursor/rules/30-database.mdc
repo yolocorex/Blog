@@ -1,0 +1,15 @@
+---
+description: 数据库表设计、逻辑外键与 SQL 迁移规则
+globs: serve/migrations/**/*,sql/**/*,serve/src/model/**/*,serve/scripts/db.js
+alwaysApply: false
+---
+
+# 数据库与迁移规范
+
+详见 [ADR-002](../../docs/ai/ARCHITECTURE_DECISIONS.md#adr-002非自增-64-bit-snowflake-主键与全链路-stringentityid)、[ADR-003](../../docs/ai/ARCHITECTURE_DECISIONS.md#adr-003全库逻辑外键与事务显式级联)、[ADR-009](../../docs/ai/ARCHITECTURE_DECISIONS.md#adr-009零外部依赖-schema_migrations-迁移-cli)。
+
+- **主键**：全库 10 张业务表统一 64 位非自增雪花 ID（`BIGINT UNSIGNED`），禁新增 `AUTO_INCREMENT` 业务主键。
+- **逻辑外键**：严禁声明物理 `FOREIGN KEY`；Sequelize 关联统一 `constraints: false`；跨表删除/置空必须在 Service `withTransaction` 事务内显式执行。
+- **表选项**：`ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC`；时间列显式配置 `DEFAULT CURRENT_TIMESTAMP`（更新时间列加 `ON UPDATE CURRENT_TIMESTAMP`）。
+- **迁移流程**：新建 `serve/migrations/YYYYMMDD_NNN_<desc>.sql`，严禁原地修改已执行迁移（SHA-256 校验）；使用 `cd serve && npm run db:migrate` / `db:status` / `db:seed` / `db:reset`（生产硬禁 `db:reset`）。
+- **联动**：变更 `routes` 或 `categories` 初始数据时，同步核对 `sql/blog/routes.sql` 与 `web/src/router/index.tsx`。

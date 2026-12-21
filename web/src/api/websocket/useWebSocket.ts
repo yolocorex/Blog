@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { WebSocketManager } from './manager';
+import type { WebSocketManager } from './manager';
 import { WebSocketSingleton } from './singleton';
 
 /**

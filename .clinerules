@@ -1,0 +1,19 @@
+# Cline / Roo Code Rules（yolo-blog）
+
+本文件为薄入口垫片，所有事实与规范以单一数据源（SSOT）为准：
+
+- 根级规范与红线：[AGENTS.md](./AGENTS.md)
+- 当前交接快照：[docs/ai/HANDOFF.md](./docs/ai/HANDOFF.md)
+- 静态全景与阅读索引：[docs/ai/PROJECT_CONTEXT.md](./docs/ai/PROJECT_CONTEXT.md)
+- 架构决策（ADR-001 ~ ADR-009）：[docs/ai/ARCHITECTURE_DECISIONS.md](./docs/ai/ARCHITECTURE_DECISIONS.md)
+- 术语与 12 码词典：[docs/ai/GLOSSARY.md](./docs/ai/GLOSSARY.md)
+- 分端规范：[web/AGENTS.md](./web/AGENTS.md) / [serve/AGENTS.md](./serve/AGENTS.md)
+
+## 硬红线
+
+1. 零 Storage 双 Token（内存 `tokenStore.ts` + HttpOnly Cookie + Rotation + 防重放）。
+2. 全库 10 张业务表统一 64 位非自增雪花 ID，前后端统一 `EntityId = string`。
+3. 禁用物理 `FOREIGN KEY`（逻辑外键 + `constraints: false` + `withTransaction` 显式级联）。
+4. 后端仅用 12 个正交 `ErrorCode` + `AppError`；关键写/认证路由挂 `auditLog` AOP。
+5. `ENABLE_COMMENT_MODULE=false` 下的评论/通知/WS 属 Phase 7 休眠模块，勿删改或假设在线。
+6. 严禁泄露 `serve/.env`、未经授权 `git commit`/`push`；收尾运行 `node scripts/check-ai-context.mjs` 与双端 `npm run check`。

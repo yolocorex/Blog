@@ -1,0 +1,17 @@
+---
+description: 后端 Node.js 24 + Koa 2 + Sequelize 6 + Redis 5 开发规则
+globs: serve/**/*
+alwaysApply: false
+---
+
+# 后端开发规范（serve/）
+
+详细规范见 [serve/AGENTS.md](../../serve/AGENTS.md) 与 [docs/ai/ARCHITECTURE_DECISIONS.md](../../docs/ai/ARCHITECTURE_DECISIONS.md)。
+
+- **分层**：`router`（`.router.js`）→ `middleware` → `controller` → `service` → `model`；参数校验在 `validators/`（Joi），上传接口中 `uploadMiddleware` 须先于 `joiValidate`。
+- **错误处理**：仅使用 `AppError` 12 个正交语义工厂（`serve/src/constant/err.type.js`），严禁新增零散 5 位 CRUD 码或泛化 `catch` 吞堆栈。
+- **操作审计**：关键写操作与认证路由挂载 `auditLog({ module, action, description, targetType })` AOP 中间件（脱敏、截断、Fail-Open 异步写 `operation_logs`）。
+- **连接与探针**：`redis@5` 必须使用结构化配置对象（禁拼接 URL 密码）；Pub/Sub 按需建立；`/health` 不查库，`/ready` 并行带超时探测 MySQL + Redis。
+- **跨端同步**：修改路径、入参、响应字段或错误码时，同步更新 `web/src/api/services/<domain>/` 与 [docs/api-reference.md](../../docs/api-reference.md)。
+- **门禁**：`cd serve && npm run check`（0/0）、`npm test`（`node:test`）。
+- **Skills**：`serve/.agents/skills/{add-api-endpoint,add-db-migration}/SKILL.md`。

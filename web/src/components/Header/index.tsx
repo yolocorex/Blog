@@ -1,10 +1,5 @@
 /*
- * @Author: yolo
- * @Date: 2025-09-13 19:10:08
- * @LastEditors: yolo
- * @LastEditTime: 2025-11-09 04:18:11
- * @FilePath: /web/src/components/Header/index.tsx
- * @Description: Header 组件
+ * @Description: 前台顶栏 Header 容器（桌面与移动抽屉统一支持最多三级菜单树，同步亮暗主题）
  */
 
 import { memo, useMemo } from 'react';
@@ -13,34 +8,49 @@ import type { MenuProps } from 'antd';
 import { config } from '@/config';
 import type { RouteItem } from '@/types/app/common';
 import { useAppSelector } from '@/store/hooks';
+import { buildRouteTree } from '@/utils/menuTree';
 import Left from './Left';
 import Navbar from './Navbar';
 import Right from './Right';
 
 type MenuItem = Required<MenuProps>['items'][number];
 
-const Header = () => {
-  console.log('header 组件渲染');
-  const { headerRoutes } = useAppSelector((state) => state.navigation);
+export function renderClientMenuTree(tree: RouteItem[]): MenuItem[] {
+  return tree.map((node) => {
+    const hasChildren = Boolean(node.children && node.children.length > 0);
+    if (hasChildren || node.nodeType === 'directory' || node.component === 'Directory') {
+      return {
+        key: `dir:${node.id}`,
+        label: node.meta.title,
+        children: node.children ? renderClientMenuTree(node.children) : []
+      } as MenuItem;
+    }
+    return {
+      key: '/' + node.path,
+      label: <Link to={'/' + node.path}>{node.meta.title}</Link>
+    } as MenuItem;
+  });
+}
 
-  // 动态生成菜单
-  const menuItems = useMemo<MenuItem[]>(
-    () => [
-      { label: <Link to="/">首页</Link>, key: '/' },
-      ...headerRoutes.map((route: RouteItem) => {
-        return {
-          label: <Link to={route.path}>{route.meta.title}</Link>,
-          key: '/' + route.path
-        };
-      })
-    ],
-    [headerRoutes]
-  );
+const Header = () => {
+  const { headerRoutes } = useAppSelector((state) => state.navigation);
+  const { resolvedTheme } = useAppSelector((state) => state.theme);
+
+  const menuItems = useMemo<MenuItem[]>(() => {
+    const tree = buildRouteTree(headerRoutes);
+    return [{ label: <Link to="/">首页</Link>, key: '/' }, ...renderClientMenuTree(tree)];
+  }, [headerRoutes]);
 
   return (
     <div className="header-container">
-      <Left systemName={config.CLIENT_SYSTEM_NAME} menuItems={menuItems} path="/" />
-      <Navbar />
+      <Left
+        systemName={config.CLIENT_SYSTEM_NAME}
+        menuItems={menuItems}
+        path="/"
+        menuTheme={resolvedTheme}
+        width={15}
+      />
+      <Navbar menuItems={menuItems} />
       <Right />
     </div>
   );

@@ -66,14 +66,16 @@ class CacheRequest {
    */
   private matchCacheRule(str: string): CacheOptions | null {
     for (const key in cacheRules) {
+      const rule = cacheRules[key];
+      if (!rule) continue;
       const pattern = key.replace(/:([^/]+)/g, () => {
-        if (cacheRules[key].paramType === 'string') return '[^/]+'; // 字符串 ID
+        if (rule.paramType === 'string') return '[^/]+'; // 字符串 ID
         return '\\d+'; // 默认数字 ID
       });
       const regex = new RegExp('^' + pattern + '$');
       if (regex.test(str)) {
-        if (cacheRules[key].strategy === 'none') return null;
-        return cacheRules[key];
+        if (rule.strategy === 'none') return null;
+        return rule;
       }
     }
     return null;
@@ -143,17 +145,31 @@ class CacheRequest {
   }
 
   /**
-   * @description: HTTP code 为304时表示 http 协商缓存虽然本地缓存过期但后台内容未变更，仍可直接使用缓存数据
+   * HTTP 304 协商缓存命中时返回本地缓存数据，并按当前策略续期过期时间戳
+   *
    * @template T 缓存数据类型
-   * @param {string} key 请求唯一 key
-   * @param {'memoryHttpCache' | 'localHttpCache' | 'sessionHttpCache'} type 缓存类型
-   * @return {CacheValue} 缓存数据类型
+   * @param key 请求唯一 key
+   * @param type 缓存类型
+   * @param ttl 续期时长（毫秒）
+   * @returns 缓存中的业务数据
    */
   applyRemoteCache<T>(
     key: string,
-    type: 'memoryHttpCache' | 'localHttpCache' | 'sessionHttpCache'
+    type: 'memoryHttpCache' | 'localHttpCache' | 'sessionHttpCache',
+    ttl = 0
   ): T {
-    return this.get(key, type)?.data as T;
+    const entry = this.get(key, type);
+    if (entry && ttl > 0) {
+      this.set(key, type, { ...entry, expire: Date.now() + ttl });
+    }
+    return entry?.data as T;
+  }
+
+  /**
+   * 清空全部内存请求缓存（登出或 401 会话清理时调用，防止跨账号数据串读）
+   */
+  clearAllCache(): void {
+    this.memory.clear();
   }
 
   /**

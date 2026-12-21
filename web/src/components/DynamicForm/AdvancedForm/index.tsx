@@ -112,27 +112,12 @@ const AdvancedFormInner = forwardRef(function AdvancedForm<TValues extends objec
     <Form
       layout="inline"
       form={form}
-      style={{
-        width: '100%',
-        margin: '0 auto',
-        padding: '1rem',
-        marginBottom: '1rem',
-        background: '#fff',
-        borderRadius: '0.5rem'
-      }}
+      className="advanced-filter-form"
       colon={false}
       clearOnDestroy
       onFinish={onFinish}
     >
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap', // 允许自动换行
-          gap: '1rem', // 表单项之间的间距
-          width: '100%'
-        }}
-        ref={containerRef}
-      >
+      <div className="advanced-filter-grid" ref={containerRef}>
         {formItems.map((item) => {
           if (item.hide) return null;
 
@@ -141,10 +126,8 @@ const AdvancedFormInner = forwardRef(function AdvancedForm<TValues extends objec
             return (
               <div
                 key={item.name}
-                style={{
-                  width: (item.width || '300') + 'px',
-                  flex: '0 0 auto'
-                }}
+                className="advanced-filter-item"
+                style={item.width ? { width: `${item.width}px` } : undefined}
               >
                 <Form.Item
                   label={item.label}
@@ -182,16 +165,14 @@ const AdvancedFormInner = forwardRef(function AdvancedForm<TValues extends objec
             return (
               <div
                 key={item.name}
-                style={{
-                  width: (item.width || '250') + 'px',
-                  flex: '0 0 auto'
-                }}
+                className="advanced-filter-item"
+                style={item.width ? { width: `${item.width}px` } : undefined}
               >
                 <Form.Item
                   label={item.label}
                   name={item.name}
                   labelCol={{ span: item.labelCol || labelCol || 8 }}
-                  wrapperCol={{ span: item.wrapperCol || labelCol || 16 }}
+                  wrapperCol={{ span: item.wrapperCol || wrapperCol || 16 }}
                   rules={[
                     {
                       required: item.required ? item.required : false,
@@ -228,10 +209,8 @@ const AdvancedFormInner = forwardRef(function AdvancedForm<TValues extends objec
             return (
               <div
                 key={item.name}
-                style={{
-                  width: (item.width || '250') + 'px',
-                  flex: '0 0 auto'
-                }}
+                className="advanced-filter-item"
+                style={item.width ? { width: `${item.width}px` } : undefined}
               >
                 <Form.Item
                   label={item.label}
@@ -269,10 +248,8 @@ const AdvancedFormInner = forwardRef(function AdvancedForm<TValues extends objec
             return (
               <div
                 key={item.name}
-                style={{
-                  width: (item.width || '350') + 'px',
-                  flex: '0 0 auto'
-                }}
+                className="advanced-filter-item is-wide"
+                style={item.width ? { width: `${item.width}px` } : undefined}
               >
                 <Form.Item
                   label={item.label}
@@ -314,20 +291,8 @@ const AdvancedFormInner = forwardRef(function AdvancedForm<TValues extends objec
           (children ? (
             children
           ) : (
-            <div
-              style={{
-                flex: 1,
-                display: 'flex',
-                justifyContent: isWrapped ? 'flex-end' : 'flex-start',
-                marginRight: '1rem'
-              }}
-            >
-              <Button
-                type="primary"
-                htmlType="submit"
-                style={{ marginRight: '16px' }}
-                icon={<SearchOutlined />}
-              >
+            <div className={`advanced-filter-actions${isWrapped ? ' is-wrapped' : ''}`}>
+              <Button type="primary" htmlType="submit" icon={<SearchOutlined />}>
                 搜索
               </Button>
               <Button

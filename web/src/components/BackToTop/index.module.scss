@@ -1,0 +1,206 @@
+@keyframes yolo-arrow-bounce {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+.backToTopBtn {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  overflow: visible;
+  color: var(--yolo-text-primary);
+  pointer-events: none;
+  cursor: pointer;
+  background: var(--yolo-bg-surface);
+  border: 1px solid var(--yolo-border-subtle);
+  border-radius: 50%;
+  box-shadow: var(--yolo-shadow-card);
+  opacity: 0;
+  transform: translateY(10px) scale(0.92);
+  transition:
+    opacity 0.24s ease,
+    transform 0.24s cubic-bezier(0.32, 0.72, 0, 1),
+    color 0.2s ease,
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.22s ease;
+
+  &:hover {
+    color: var(--yolo-accent);
+    background: var(--yolo-bg-surface);
+    border-color: var(--yolo-accent);
+    box-shadow:
+      0 0 0 4px var(--yolo-accent-soft),
+      0 10px 24px -6px var(--yolo-accent-soft),
+      var(--yolo-shadow-card);
+
+    .percentText {
+      opacity: 0;
+      transform: translateY(-8px) scale(0.8);
+    }
+
+    .arrowWrap {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    .arrowIcon {
+      animation: yolo-arrow-bounce 1s ease-in-out infinite;
+    }
+
+    .progressFill {
+      filter: drop-shadow(0 0 4px var(--yolo-accent));
+    }
+  }
+}
+
+.backToTopFixed {
+  position: fixed;
+  right: 28px;
+  bottom: 32px;
+  z-index: 45;
+}
+
+.backToTopEmbeddedWrap {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.backToTopEmbeddedVisible {
+  pointer-events: auto;
+}
+
+.backToTopVisible {
+  pointer-events: auto;
+  opacity: 1;
+  transform: translateY(0) scale(1);
+
+  &:hover {
+    transform: translateY(-2px) scale(1.04);
+  }
+}
+
+.progressRing {
+  position: absolute;
+  inset: -1px;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+  pointer-events: none;
+  transform: rotate(-90deg);
+}
+
+.progressTrack {
+  opacity: 0.75;
+  fill: none;
+  stroke: var(--yolo-border-subtle);
+  stroke-width: 2.5;
+}
+
+.progressFill {
+  filter: drop-shadow(0 0 2px var(--yolo-accent-soft));
+  fill: none;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  transition:
+    stroke-dashoffset 0.12s linear,
+    filter 0.2s ease;
+}
+
+.centerStage {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.percentText {
+  position: absolute;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--yolo-text-primary);
+  letter-spacing: -0.02em;
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity 0.2s ease,
+    transform 0.22s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.arrowWrap {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transform: translateY(8px) scale(0.8);
+  transition:
+    opacity 0.2s ease,
+    transform 0.22s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.arrowIcon {
+  font-size: 20px;
+  line-height: 1;
+}
+
+@media (width <= 768px) {
+  .backToTopFixed {
+    right: 16px;
+    bottom: 24px;
+    width: 40px;
+    height: 40px;
+  }
+
+  .backToTopEmbeddedWrap {
+    width: 0;
+    height: 40px;
+  }
+
+  .backToTopEmbeddedVisible {
+    width: 40px;
+    height: 40px;
+  }
+
+  .backToTopEmbeddedWrap .backToTopBtn {
+    width: 40px;
+    height: 40px;
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  .percentText {
+    opacity: 0;
+  }
+
+  .arrowWrap {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  .arrowIcon {
+    font-size: 18px;
+  }
+}

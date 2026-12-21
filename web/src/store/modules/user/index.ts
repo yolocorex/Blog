@@ -2,15 +2,32 @@ import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import { type UserState } from './types';
 import type { AppDispatch } from '@/store';
 import { setNavigation } from '../navigation';
+import { setThemeAccent } from '../theme';
 import api from '@/api';
+import { clearAccessToken, cacheRequest, cancelRequest } from '@/api/http';
+import { broadcastAuthLogout } from '@/utils/authBroadcast';
+import { clearStoredAdminTabs } from '@/layout/admin/adminTabsUtils';
 
 const initialState: UserState = {
   userId: null, // 用户 ID
   avatar: '', // 用户头像
   username: '', // 用户名
-  role: 2, // 用户权限
+  roleId: '4',
+  roleCode: 'guest',
+  roleName: '游客',
+  role: 4, // 默认游客等级，避免未登录闪烁管理员态
+  permissions: [],
   email: '', // 用户邮箱
+  bio: '',
+  githubUrl: '',
+  giteeUrl: '',
   banned: false, // 用户是否被禁言
+  bannedUntil: null,
+  banReason: null,
+  articleCount: 0,
+  totalViews: 0,
+  followerCount: 0,
+  followingCount: 0,
   createdAt: '', // 用户注册时间
   phase: 'initializing'
 };
@@ -45,9 +62,13 @@ const userSlice = createSlice({
 const fetchAppInit = () => {
   return async (dispatch: AppDispatch) => {
     const res = await api.userApi.getAppInitData();
-    const { user, routes } = res.data;
+    const { user, routes, siteConfig } = res.data;
+    if (siteConfig?.themeAccent) {
+      dispatch(setThemeAccent(siteConfig.themeAccent));
+    }
     // 更新用户信息
     if (user) {
+      lastClearAt = 0;
       dispatch(setUser({ ...user, phase: 'authenticated' }));
     } else {
       dispatch(setUser({ ...initialState, phase: 'guest' }));
@@ -78,6 +99,38 @@ const fetchAppInit = () => {
   };
 };
 
+/** 最近一次执行会话清理的时间戳，用于合并主动登出接口与 WS LOGOUT 推送的并发双触发 */
+let lastClearAt = 0;
+
+/**
+ * 统一清理前端内存鉴权态、HTTP 缓存与在途请求，并可选广播通知其他标签页同步登出
+ *
+ * @param dispatch Redux dispatch 实例
+ * @param options 清理选项
+ */
+const clearAuthSession = (dispatch: AppDispatch, options: { broadcast?: boolean } = {}) => {
+  const now = Date.now();
+  const isDuplicateBurst = now - lastClearAt < 1000;
+  lastClearAt = now;
+
+  clearAccessToken();
+  clearStoredAdminTabs();
+  cacheRequest.clearAllCache();
+
+  if (options.broadcast) {
+    broadcastAuthLogout('manualLogout');
+  }
+
+  // 短时间内重复触发（如主动 logout 返回与服务端 WS LOGOUT 帧几乎同时到达）时，
+  // 不再二次 cancelAllRequests，避免误杀刚发出的 /app/init 游客路由初始化请求
+  if (isDuplicateBurst) {
+    return;
+  }
+
+  cancelRequest.cancelAllRequests();
+  dispatch(resetUser());
+};
+
 export const { setUser, resetUser, setPhase, updateUser } = userSlice.actions;
-export { fetchAppInit };
+export { fetchAppInit, clearAuthSession };
 export default userSlice.reducer;

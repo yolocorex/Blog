@@ -1,37 +1,25 @@
-/**
- * @description: 校验接口报文参数
- * @param {*} rules 校验规则
- * @return {*}
+/*
+ * @Description: 通用 Joi 请求参数校验中间件（统一抛出 40000 参数错误）
  */
-const joiValidate = rules => {
+const { AppError } = require('../common/AppError');
+
+/**
+ * 构造校验接口报文参数的 Koa 中间件
+ */
+const joiValidate = (rules) => {
   return async (ctx, next) => {
-    let verifyData = {},
-      method = ctx.request.method;
-    if (method === 'GET') {
-      verifyData = ctx.query;
-    } else {
-      verifyData = ctx.request.body;
+    const verifyData = ctx.request.method === 'GET' ? ctx.query : ctx.request.body;
+
+    const { error } = rules.validate(verifyData);
+    if (error) {
+      const errorMessages = error.details.map((detail) => detail.message);
+      throw AppError.badRequest(errorMessages.join('；'));
     }
 
-    // 使用 Joi 进行参数验证
-    const { error } = await rules.validate(verifyData);
-    if (error) {
-      // 如果验证失败，返回错误信息
-      const errorMessages = error.details.map(detail => detail.message);
-      return ctx.app.emit(
-        'error',
-        {
-          code: '400',
-          data: null,
-          message: errorMessages.toString(),
-        },
-        ctx,
-      );
-    }
     await next();
   };
 };
 
 module.exports = {
-  joiValidate,
+  joiValidate
 };

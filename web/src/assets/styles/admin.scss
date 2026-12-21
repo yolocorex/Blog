@@ -1,245 +1,715 @@
-@use './themes.scss' as *;
+@use './mixins.scss' as mixins;
 
 .admin-app-container {
   position: relative;
   z-index: 60;
+  display: flex;
+  flex-direction: column;
   width: 100%;
-  height: auto;
-  min-height: 100%;
+  min-height: 100dvh;
+  background: var(--yolo-bg);
+}
 
-  .admin-header-container {
-    display: flex;
-    position: fixed;
-    top: 0;
-    right: 0;
-    left: 0;
-    z-index: 100;
-    padding: 0 1rem;
-    background: #fff;
-    box-shadow: 0 2px 4px rgb(0 0 0 / 10%);
-    justify-content: space-between;
-    align-items: center;
+/* ======================== 顶部毛玻璃导航栏（Sticky 正常文档流，与页签 0px 贴合） ======================== */
+.admin-header-container {
+  @include mixins.frosted-glass;
 
-    .header-left {
-      flex: 0 0 auto;
-      display: flex;
-      align-items: center;
-      height: 100%;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  display: flex;
+  flex: 0 0 auto;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 56px;
+  padding: 0 1.25rem;
+  line-height: 56px;
+}
 
-      > .ant-btn {
-        display: none;
-        color: rgb(85 85 85 / 60%);
-        background: #f6f8fa;
-        border-color: #d0d7de;
-        margin-right: 0.75rem;
+.admin-header-left-group {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 0.5rem;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+}
 
-        @media screen and (width <= 54rem) {
-          display: block;
-        }
+.admin-header-container .header-left {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
 
-        &:hover {
-          border-color: #b6bec6;
-        }
-      }
+  > .ant-btn {
+    display: none;
+    margin-right: 0.625rem;
+    color: var(--yolo-header-btn-text);
+    background: var(--yolo-header-btn-bg);
+    border-color: var(--yolo-header-btn-border);
 
-      a {
-        display: flex;
-        height: 100%;
-        line-height: 3.75rem;
-        text-decoration: none;
-        color: inherit;
-        align-items: center;
-        cursor: pointer;
-        margin-right: 0.75rem;
-
-        .blog-logo {
-          width: 40px;
-          height: 40px;
-        }
-
-        .blog-name {
-          padding-left: 0.75rem;
-          font-size: 1.25rem;
-          font-weight: bold;
-
-          @media screen and (width <= 34rem) {
-            display: none;
-          }
-        }
-      }
+    &:hover {
+      border-color: var(--yolo-header-btn-border-hover);
     }
   }
 
+  a {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    height: 100%;
+    margin-right: 0.25rem;
+    line-height: 1;
+    color: inherit;
+    text-decoration: none;
+    cursor: pointer;
+  }
+}
+
+.admin-header-container .blog-logo {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+}
+
+.admin-header-container .blog-name {
+  padding-left: 0.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.admin-sider-toggle {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  color: var(--yolo-text-secondary);
+}
+
+.admin-header-divider {
+  flex: 0 0 auto;
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: var(--yolo-border-strong);
+}
+
+.admin-header-breadcrumb {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.8125rem;
+
+  ol {
+    flex-wrap: nowrap;
+    overflow: hidden;
+  }
+
+  li {
+    white-space: nowrap;
+  }
+}
+
+.admin-header-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.admin-header-avatar {
+  width: 34px;
+  height: 34px;
+  cursor: pointer;
+  object-fit: cover;
+  border: 1px solid var(--yolo-border-color);
+  border-radius: 50%;
+}
+
+.panel-role-hint {
+  margin-top: 2px;
+  font-size: 0.75rem;
+  font-weight: normal;
+  color: var(--yolo-text-secondary);
+}
+
+/* ======================== 主体区域（Flex 左右分栏，杜绝 margin-left 错位） ======================== */
+.admin-app-main {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: calc(100dvh - 56px);
+  background: var(--yolo-bg);
+}
+
+.admin-app-sider {
+  position: sticky;
+  top: 56px;
+  z-index: 90;
+  flex: 0 0 auto;
+  align-self: flex-start;
+  height: calc(100dvh - 56px);
+  padding-top: 8px;
+  overflow-y: auto;
+  background: var(--yolo-sidebar-bg);
+  border-inline-end: 1px solid var(--yolo-border-color);
+
+  .ant-layout-sider-children {
+    overflow-y: auto;
+  }
+}
+
+.admin-content-shell {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  overflow-x: clip;
+  background: var(--yolo-bg);
+}
+
+/* ======================== 企业级多标签页栏（macOS Safari / Arc 胶囊风） ======================== */
+.admin-tabs-bar {
+  position: sticky;
+  top: 56px;
+  z-index: 80;
+  display: flex;
+  flex: 0 0 auto;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 16px;
+  background: var(--yolo-glass-bg);
+  border-bottom: 1px solid var(--yolo-glass-border);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+
+.admin-tabs-scroll {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.admin-tab-item {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  align-items: center;
+  height: 30px;
+  padding: 0 8px 0 11px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--yolo-text-secondary);
+  cursor: pointer;
+  user-select: none;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  transition:
+    background-color 0.18s ease,
+    color 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease,
+    opacity 0.18s ease;
+
+  &:hover {
+    color: var(--yolo-text);
+    background: var(--yolo-sidebar-nav-bg);
+  }
+
+  &.is-active {
+    font-weight: 600;
+    color: var(--yolo-accent);
+    background: var(--yolo-card-bg);
+    border-color: var(--yolo-border-color);
+    box-shadow: var(--yolo-tab-active-shadow);
+  }
+
+  &.is-dragging {
+    opacity: 0.45;
+  }
+
+  &.is-drag-over {
+    border-color: var(--yolo-accent);
+    box-shadow: 0 0 0 2px var(--yolo-accent-soft);
+  }
+}
+
+.admin-tab-icon {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.8125rem;
+  line-height: 1;
+}
+
+.admin-tab-title {
+  max-width: 128px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.admin-tab-pin {
+  font-size: 0.6875rem;
+  color: var(--yolo-text-secondary);
+  opacity: 0.6;
+}
+
+/* 关闭按钮：高对比度柔底 + 18px 圆形正中心对齐，悬浮切换 Apple 系统红 + 纯白 × */
+.admin-tab-close {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  margin-left: 2px;
+  line-height: 1;
+  color: var(--yolo-tab-close-color);
+  background: var(--yolo-tab-close-bg);
+  border-radius: 50%;
+  opacity: 0;
+  transition:
+    opacity 0.16s ease,
+    background-color 0.16s ease,
+    color 0.16s ease,
+    transform 0.16s ease;
+
+  .anticon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    line-height: 1;
+  }
+
+  svg {
+    display: block;
+    width: 10px;
+    height: 10px;
+  }
+
+  &:hover {
+    color: #fff;
+    background: var(--yolo-danger);
+    transform: scale(1.06);
+  }
+}
+
+/* 鼠标移入页签显现关闭按钮；触屏设备激活页签常显关闭按钮 */
+.admin-tab-item:hover .admin-tab-close {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .admin-tab-item.is-active .admin-tab-close {
+    opacity: 0.92;
+  }
+}
+
+.admin-tabs-extra {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 2px;
+  align-items: center;
+  padding-left: 6px;
+  border-left: 1px solid var(--yolo-border-color);
+}
+
+/* 移动端 / 平板端紧凑面包屑导航条 */
+.admin-mobile-breadcrumb {
+  flex: 0 0 auto;
+  padding: 8px 14px 0;
+  font-size: 0.75rem;
+
+  .ant-breadcrumb {
+    font-size: 0.75rem;
+  }
+}
+
+.admin-content-inner {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 280px;
+  padding: 16px;
+  margin: 0;
+}
+
+.admin-outlet-stage {
+  min-width: 0;
+}
+
+/* ======================== 后台仪表盘 ======================== */
+.dashboard-container {
+  display: flex;
+  flex-direction: column;
+}
+
+.dashboard-container .blog-statistics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 1rem;
+  width: 100%;
+  margin-bottom: 1rem;
+}
+
+.dashboard-container .statistics-item {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 5.25rem;
+  padding: 0.875rem 1rem;
+  background-color: var(--yolo-card-bg);
+  border: 1px solid var(--yolo-border-color);
+  border-radius: var(--yolo-radius-lg);
+  box-shadow: var(--yolo-card-shadow);
+
+  > img {
+    flex-shrink: 0;
+    width: 3rem;
+    height: 3rem;
+    margin-right: 0.75rem;
+  }
+
+  > div {
+    min-width: 0;
+  }
+
+  > div > div:first-child {
+    font-size: 0.8125rem;
+    color: var(--yolo-text-secondary);
+  }
+
+  > div > div:last-child {
+    margin-top: 2px;
+    font-size: 1.25rem;
+    font-weight: 800;
+  }
+}
+
+.dashboard-container .blog-chart {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  width: 100%;
+}
+
+.dashboard-container .category-chart,
+.dashboard-container .tag-chart {
+  flex: 1 1 320px;
+  min-width: 0;
+  padding: 1.125rem;
+  background-color: var(--yolo-card-bg);
+  border: 1px solid var(--yolo-border-color);
+  border-radius: var(--yolo-radius-lg);
+  box-shadow: var(--yolo-card-shadow);
+}
+
+.dashboard-container .chart-name {
+  display: flex;
+  align-items: center;
+  margin-bottom: 1rem;
+
+  > img {
+    width: 1.5rem;
+    height: 1.5rem;
+    margin-right: 0.5rem;
+  }
+
+  > span {
+    font-size: 1.0625rem;
+    font-weight: 700;
+  }
+}
+
+/* ======================== 后台管理列表通用容器 ======================== */
+.article-management-main,
+.user-management-main,
+.tag-management-main,
+.category-management-main {
+  min-width: 0;
+  padding: 1rem;
+  background-color: var(--yolo-card-bg);
+  border: 1px solid var(--yolo-border-color);
+  border-radius: var(--yolo-radius-lg);
+  box-shadow: var(--yolo-card-shadow);
+}
+
+.article-function-buttons,
+.user-function-buttons,
+.tag-function-buttons,
+.category-function-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.article-function-buttons .ant-btn:last-child {
+  margin-left: auto;
+}
+
+/* ======================== 文章发布/编辑全屏层 ======================== */
+.article-builder-container {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  min-height: 100dvh;
+  padding: 0 1rem max(1rem, env(safe-area-inset-bottom));
+  background: var(--yolo-bg);
+}
+
+.article-builder-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 0;
+}
+
+.article-builder-title {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.article-builder-main {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* ======================== 后台筛选表单响应式 ======================== */
+.advanced-filter-form {
+  width: 100%;
+  padding: 1rem;
+  margin: 0 auto 1rem;
+  background: var(--yolo-card-bg);
+  border: 1px solid var(--yolo-border-color);
+  border-radius: var(--yolo-radius-lg);
+  box-shadow: var(--yolo-card-shadow);
+}
+
+.advanced-filter-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  width: 100%;
+}
+
+.advanced-filter-item {
+  flex: 0 1 280px;
+  min-width: 0;
+  max-width: 100%;
+
+  &.is-wide {
+    flex: 0 1 340px;
+  }
+
+  .ant-form-item {
+    width: 100%;
+    margin-inline-end: 0;
+  }
+
+  .ant-picker {
+    width: 100%;
+  }
+}
+
+.advanced-filter-actions {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 0.625rem;
+  align-items: center;
+  justify-content: flex-start;
+
+  &.is-wrapped {
+    justify-content: flex-end;
+  }
+}
+
+/* ======================== 平板与移动端响应式覆写（置于文件底部，确保层叠顺序绝对生效） ======================== */
+@include mixins.respond-tablet-down {
+  .admin-header-container .header-left > .ant-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .admin-app-sider {
+    display: none;
+  }
+
+  .admin-tabs-bar {
+    padding: 6px 12px;
+  }
+
+  .admin-content-inner {
+    padding: 12px;
+  }
+}
+
+@include mixins.respond-mobile {
+  .admin-header-container {
+    height: 52px;
+    padding: 0 0.75rem;
+    line-height: 52px;
+  }
+
+  .admin-header-container .blog-logo {
+    width: 30px;
+    height: 30px;
+  }
+
+  .admin-header-container .blog-name {
+    max-width: 120px;
+    font-size: 0.9375rem;
+  }
+
+  .admin-header-actions {
+    gap: 0.5rem;
+  }
+
+  .admin-header-avatar {
+    width: 32px;
+    height: 32px;
+  }
+
   .admin-app-main {
-    .admin-app-sider {
-      position: fixed;
-      top: 64px;
-      bottom: 0;
-      left: 0;
-      z-index: 99;
-      overflow: auto;
+    min-height: calc(100dvh - 52px);
+  }
 
-      @media screen and (width <= 54rem) {
-        display: none;
-      }
+  .admin-tabs-bar {
+    top: 52px;
+    min-height: 40px;
+    padding: 5px 10px;
+  }
 
-      .ant-layout-sider-children {
-        overflow-y: auto;
-      }
+  .admin-tab-item {
+    height: 28px;
+    padding: 0 7px 0 9px;
+    font-size: 0.75rem;
+  }
+
+  .admin-tab-title {
+    max-width: 92px;
+  }
+
+  .admin-mobile-breadcrumb {
+    padding: 8px 10px 0;
+  }
+
+  .admin-content-inner {
+    padding: 10px 10px max(20px, env(safe-area-inset-bottom));
+  }
+
+  .dashboard-container .blog-statistics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.625rem;
+  }
+
+  .dashboard-container .statistics-item {
+    height: auto;
+    padding: 0.625rem 0.75rem;
+
+    > img {
+      width: 2.25rem;
+      height: 2.25rem;
+      margin-right: 0.5rem;
     }
 
-    .dashboard-container {
-      display: flex;
+    > div > div:last-child {
+      font-size: 1.0625rem;
+    }
+  }
+
+  .dashboard-container .category-chart,
+  .dashboard-container .tag-chart {
+    flex: 1 1 100%;
+    padding: 0.75rem;
+  }
+
+  .article-management-main,
+  .user-management-main,
+  .tag-management-main,
+  .category-management-main {
+    padding: 0.75rem;
+  }
+
+  .article-function-buttons,
+  .user-function-buttons,
+  .tag-function-buttons,
+  .category-function-buttons {
+    .ant-btn {
+      min-height: 34px;
+    }
+  }
+
+  .article-function-buttons .ant-btn:last-child {
+    margin-left: 0;
+  }
+
+  .article-builder-container {
+    padding: 0 0.625rem max(0.75rem, env(safe-area-inset-bottom));
+  }
+
+  .advanced-filter-form {
+    padding: 0.75rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .advanced-filter-item {
+    flex: 1 1 100%;
+    width: 100% !important;
+
+    .ant-form-item-row {
       flex-direction: column;
-
-      .blog-statistics {
-        display: flex;
-        width: 100%;
-        justify-content: space-between;
-        gap: 1rem;
-        flex-wrap: wrap;
-        margin-bottom: 1rem;
-
-        .statistics-item {
-          display: flex;
-          height: 5rem;
-          padding: 0.75rem;
-          border-radius: 0.5rem;
-          background-color: #fff;
-          align-items: center;
-          flex: 1;
-
-          > img {
-            width: 3.25rem;
-            height: 3.25rem;
-            margin-right: 0.75rem;
-          }
-
-          > div > div:last-child {
-            font-size: 1.125rem;
-            font-weight: 900;
-          }
-        }
-      }
-
-      .blog-chart {
-        display: flex;
-        width: 100%;
-        gap: 1rem;
-        flex-wrap: wrap;
-
-        .category-chart,
-        .tag-chart {
-          flex: 1;
-          min-width: 300px;
-          padding: 1rem;
-          border-radius: 0.5rem;
-          background-color: #fff;
-
-          .chart-name {
-            display: flex;
-            align-items: center;
-            margin-bottom: 1rem;
-
-            > img {
-              width: 1.5rem;
-              height: 1.5rem;
-              margin-right: 0.5rem;
-            }
-
-            > span {
-              font-size: 1.125rem;
-              font-weight: 900;
-            }
-          }
-        }
-      }
+      align-items: stretch;
     }
 
-    .article-manage-container {
-      .article-management-main {
-        padding: 1rem;
-        border-radius: 0.5rem;
-        background-color: #fff;
-
-        .article-function-buttons {
-          margin-bottom: 1rem;
-
-          .ant-btn:first-child,
-          .ant-btn:nth-child(2),
-          .ant-btn:nth-child(3) {
-            margin-right: 0.75rem;
-          }
-
-          .ant-btn:last-child {
-            float: right;
-          }
-        }
-      }
-
-      .article-builder-container {
-        display: flex;
-        position: fixed;
-        z-index: 110;
-        width: 100vw;
-        min-height: 100vh;
-        padding: 0 1rem;
-        background: #f2f3f5;
-        inset: 0;
-        flex-direction: column;
-
-        .article-builder-header {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          padding: 0.75rem 0;
-
-          .article-builder-title {
-            font-size: 1.125rem;
-            font-weight: 900;
-          }
-        }
-
-        .article-builder-main {
-          overflow-y: auto;
-        }
-      }
+    .ant-form-item-label {
+      flex: 0 0 auto;
+      max-width: 100%;
+      padding-bottom: 4px;
+      text-align: left;
     }
 
-    .user-manage-container {
-      .user-management-main {
-        padding: 1rem;
-        border-radius: 0.5rem;
-        background-color: #fff;
-
-        .user-function-buttons {
-          margin-bottom: 1rem;
-        }
-      }
+    .ant-form-item-control {
+      flex: 1 1 auto;
+      max-width: 100%;
     }
+  }
 
-    .tag-manage-container {
-      .tag-management-main {
-        padding: 1rem;
-        border-radius: 0.5rem;
-        background-color: #fff;
+  .advanced-filter-actions {
+    width: 100%;
 
-        .tag-function-buttons {
-          margin-bottom: 1rem;
-        }
-      }
-    }
-
-    .category-manage-container {
-      .category-management-main {
-        padding: 1rem;
-        border-radius: 0.5rem;
-        background-color: #fff;
-
-        .category-function-buttons {
-          margin-bottom: 1rem;
-        }
-      }
+    .ant-btn {
+      flex: 1;
+      min-height: 36px;
     }
   }
 }

@@ -1,0 +1,21 @@
+/*
+ * @Description: 浏览器自动填充（:-webkit-autofill）明暗主题适配样式
+ */
+
+[data-theme='light'] input:-webkit-autofill,
+[data-theme='light'] .ant-input:-webkit-autofill,
+[data-theme='light'] .ant-input-affix-wrapper input:-webkit-autofill {
+  caret-color: #000 !important;
+  box-shadow: 0 0 0 1000px #fff inset !important;
+  transition: background-color 9999s ease-in-out 0s !important;
+  -webkit-text-fill-color: #000 !important;
+}
+
+[data-theme='dark'] input:-webkit-autofill,
+[data-theme='dark'] .ant-input:-webkit-autofill,
+[data-theme='dark'] .ant-input-affix-wrapper input:-webkit-autofill {
+  caret-color: #fff !important;
+  box-shadow: 0 0 0 1000px #354149 inset !important;
+  transition: background-color 9999s ease-in-out 0s !important;
+  -webkit-text-fill-color: rgb(255 255 255 / 87%) !important;
+}

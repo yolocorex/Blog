@@ -1,198 +1,178 @@
+/*
+ * @Description: 标签领域服务（64-bit 雪花 ID、安全分页上限与 ONLY_FULL_GROUP_BY 兼容统计）
+ */
 const { Sequelize, Op } = require('sequelize');
 
-const { tag: Tag, article: Article, category: Category } = require('../model/index'); // 引入 index.js 中的 db 对象，包含所有模型
-
+const {
+  tag: Tag,
+  article: Article,
+  category: Category,
+  articleTag: ArticleTag
+} = require('../model/index');
+const { withTransaction } = require('../common/transaction');
 const { yyyymmddToDateTime } = require('../utils/index');
+const { parsePagination } = require('../common/pagination');
 
 class TagService {
   /**
-   * @description: 查找标签
-   * @param {*} name 标签名
-   * @return {*}
+   * 按名称查询标签
+   *
+   * @param {string} name 标签名
+   * @returns {Promise<object|null>}
    */
   async getTagByName(name) {
-    const res = await Tag.findOne({
-      where: { name },
-    });
-
-    return res ? res.dataValues : null;
+    const res = await Tag.findOne({ where: { name } });
+    return res ? res.get({ plain: true }) : null;
   }
 
   /**
-   * @description: 创建标签
-   * @param {*} name 标签名
-   * @param {*} role 角色权限
-   * @return {*}
+   * 获取标签信息（兼容 tag.middleware 调用）
+   *
+   * @param {{ name: string }} params 查询条件
+   * @returns {Promise<object|null>}
+   */
+  async getTagInfo({ name }) {
+    return this.getTagByName(name);
+  }
+
+  /**
+   * 创建标签（超管创建标记为内置标签）
+   *
+   * @param {string} name 标签名
+   * @param {number} role 操作者角色
+   * @returns {Promise<object|null>}
    */
   async createTag(name, role) {
-    const newTag = { name, isBuiltin: false };
-    if (role === 1) newTag.isBuiltin = true;
-    const res = await Tag.create(newTag);
-    return res ? res.dataValues : null;
+    const res = await Tag.create({
+      name,
+      isBuiltin: role === 1
+    });
+    return res ? res.get({ plain: true }) : null;
   }
 
   /**
-   * @description: 查询标签
-   * @param {*} pageNum 每页数量
-   * @param {*} pageSize 当前页
-   * @param {*} name 标签名
-   * @param {*} createDate 标签创建时间
-   * @param {*} isBuiltin 是否内置标签
-   * @return {*}
+   * 分页查询标签列表
+   *
+   * @param {object} query 筛选与分页参数
+   * @returns {Promise<{ list: object[], total: number, pageNum: number, pageSize: number }>}
    */
   async findAllTags({ pageNum, pageSize, name, createDate, isBuiltin }) {
+    const pagination = parsePagination({ pageNum, pageSize });
     const whereOpt = {};
-    // 标签名称模糊查询
-    if (name) Object.assign(whereOpt, { name: { [Op.like]: `%${name}%` } });
 
-    // 标签创建起止时间
+    if (name) whereOpt.name = { [Op.like]: `%${name}%` };
+    if (isBuiltin !== undefined) whereOpt.isBuiltin = isBuiltin;
+
     if (createDate) {
-      const [start, end] = createDate.split(',') || [];
+      const [start, end] = String(createDate).split(',');
       if (start && end) {
-        Object.assign(whereOpt, {
-          createdAt: {
-            [Op.between]: [yyyymmddToDateTime(start), yyyymmddToDateTime(end, true)],
-          },
-        });
+        whereOpt.createdAt = {
+          [Op.between]: [yyyymmddToDateTime(start.trim()), yyyymmddToDateTime(end.trim(), true)]
+        };
       } else if (start) {
-        Object.assign(whereOpt, {
-          createdAt: {
-            [Op.gte]: yyyymmddToDateTime(start), // 大于等于开始时间
-          },
-        });
+        whereOpt.createdAt = { [Op.gte]: yyyymmddToDateTime(start.trim()) };
       } else if (end) {
-        Object.assign(whereOpt, {
-          createdAt: {
-            [Op.lte]: yyyymmddToDateTime(end, true), // 小于等于结束时间
-          },
-        });
+        whereOpt.createdAt = { [Op.lte]: yyyymmddToDateTime(end.trim(), true) };
       }
     }
 
-    // 是否内置标签
-    if (isBuiltin !== undefined) Object.assign(whereOpt, { isBuiltin });
-
     const { count, rows } = await Tag.findAndCountAll({
       order: [
-        ['createdAt', 'DESC'], // ASC 表示升序，DESC 表示降序
+        ['createdAt', 'DESC'],
+        ['id', 'DESC']
       ],
-      limit: pageSize * 1,
-      offset: (pageNum - 1) * pageSize,
+      limit: pagination.limit,
+      offset: pagination.offset,
       where: whereOpt,
-      attributes: ['id', 'name', 'isBuiltin', 'createdAt'],
+      attributes: ['id', 'name', 'isBuiltin', 'createdAt']
     });
 
     return {
       total: count,
-      list: rows,
+      list: rows.map((row) => row.get({ plain: true })),
+      pageNum: pagination.pageNum,
+      pageSize: pagination.pageSize
     };
   }
 
   /**
-   * @description: 通过文章分类获取对应的文章标签列表
-   * @param {*} categoryId 分类ID
-   * @return {*}
+   * 查询指定分类下已发布文章关联的所有标签及文章数（兼容 ONLY_FULL_GROUP_BY）
+   *
+   * @param {string} categoryId 分类雪花 ID
+   * @returns {Promise<Array<{ id: string, name: string, articleCount: number }>>}
    */
   async findTagsByCategoryId(categoryId) {
-    // 查出指定分类下的所有标签，每个标签只出现一次，同时统计这个标签关联的文章数量；只统计，不返回文章或中间表字段。
     const tags = await Tag.findAll({
       include: [
         {
-          // 查询每个标签时，把关联的文章也查出来
           model: Article,
           as: 'articles',
-          required: true, // 只有关联了文章的标签才会被查询出来
-          attributes: [], // 不查询文章字段
-          through: { attributes: [] }, // 不查询中间表字段
+          required: true,
+          attributes: [],
+          where: { status: 1 },
+          through: { attributes: [] },
           include: [
             {
-              // 查询关联文章的分类表
               model: Category,
               as: 'category',
-              required: true, // 只有关联了分类的文章才会被查询出来
-              attributes: [], // 不查询分类字段
-              where: { id: categoryId },
-            },
-          ],
-        },
+              required: true,
+              attributes: [],
+              where: { id: categoryId }
+            }
+          ]
+        }
       ],
-      group: ['Tag.id'], // 标签去重
+      group: ['tag.id', 'tag.name'],
       attributes: [
         'id',
         'name',
-        [Sequelize.fn('COUNT', Sequelize.col('articles.id')), 'articleCount'],
-      ], // 只查询标签字段
+        [Sequelize.fn('COUNT', Sequelize.col('articles.id')), 'articleCount']
+      ]
     });
 
-    return tags;
+    return tags.map((row) => row.get({ plain: true }));
   }
 
   /**
-   * @description: 获取标签信息
-   * @param {*} name
-   * @return {*}
-   */
-  async getTagInfo({ name }) {
-    const res = await Tag.findOne({
-      where: { name },
-    });
-    return res ? res.dataValues : null;
-  }
-
-  /**
-   * @description: 更新标签
-   * @param {*} id 标签id
-   * @param {*} name 标签名
-   * @return {*}
+   * 更新标签名
+   *
+   * @param {{ id: string, name: string }} payload 参数
+   * @returns {Promise<boolean>}
    */
   async updateTag({ id, name }) {
-    const res = await Tag.update(
-      { name },
-      {
-        where: { id },
-      },
-    );
-    return res[0] > 0 ? true : false;
+    const res = await Tag.update({ name }, { where: { id } });
+    return res[0] > 0;
   }
 
   /**
-   * @description: 删除标签
-   * @param {number[]} ids 标签ids
-   * @return {*}
+   * 批量删除标签（逻辑外键策略：同一事务内先清理 article_tags 关联）
+   *
+   * @param {string[]} ids 标签雪花 ID 数组
+   * @returns {Promise<boolean>}
    */
   async removeTag(ids) {
-    const res = await Tag.destroy({
-      where: {
-        id: ids,
-      },
+    return withTransaction(async (transaction) => {
+      await ArticleTag.destroy({ where: { tagId: ids }, transaction });
+      const res = await Tag.destroy({ where: { id: ids }, transaction });
+      return res > 0;
     });
-    return res > 0 ? true : false;
   }
 
   /**
-   * @description: 判断标签是否是系统内置标签
-   * @param {*} idOrIds 标签 ID 或 标签 ID 数组
-   * @return {*}
+   * 校验目标标签（单个或数组）中是否包含系统内置标签
+   *
+   * @param {string|string[]} idOrIds 标签雪花 ID 或数组
+   * @returns {Promise<boolean>}
    */
   async isSystemTag(idOrIds) {
-    if (Array.isArray(idOrIds)) {
-      // 处理多个标签ID
-      const tags = await Tag.findAll({
-        where: {
-          id: idOrIds,
-          is_builtin: true,
-        },
-      });
-
-      return tags.length ? true : false;
-    } else {
-      // 处理单个标签ID
-      const tag = await Tag.findOne({
-        where: { id: idOrIds, is_builtin: true }, // 查询是否为系统内置标签
-      });
-
-      return tag ? true : false;
-    }
+    const tag = await Tag.findOne({
+      where: {
+        id: idOrIds,
+        isBuiltin: true
+      },
+      attributes: ['id']
+    });
+    return Boolean(tag);
   }
 }
 

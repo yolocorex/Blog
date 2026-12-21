@@ -1,240 +1,763 @@
-const { Op, col } = require('sequelize');
+/*
+ * @Description: 企业级文章评论领域服务（一级分页、二级展开收起与独立分页、互斥置顶、幂等点赞、级联删除与后台管理）
+ */
+const { Op, literal, QueryTypes } = require('sequelize');
+const {
+  comment: Comment,
+  commentLike: CommentLike,
+  article: Article,
+  user: User,
+  sequelize
+} = require('../model/index');
+const { withTransaction } = require('../common/transaction');
+const { parsePagination } = require('../common/pagination');
+const { AppError } = require('../common/AppError');
+const notificationService = require('./notification.service');
+const userService = require('./user.service');
 
-const { comment: Comment, user: User } = require('../model/index'); // 引入 index.js 中的 db 对象，包含所有模型
+const SUB_COMMENT_PREVIEW_LIMIT = 2;
+
+/**
+ * 纯函数判断操作者是否有权置顶/取消置顶该评论（文章作者或管理员/超管）
+ */
+function canPinComment(operator, articleAuthorId) {
+  if (!operator?.userId) return false;
+  const isAdmin =
+    operator.roleCode === 'super_admin' ||
+    operator.roleCode === 'admin' ||
+    Number(operator.role) === 1 ||
+    Number(operator.role) === 2;
+  if (isAdmin) return true;
+  return Boolean(articleAuthorId && String(operator.userId) === String(articleAuthorId));
+}
+
+/**
+ * 纯函数判断操作者是否有权删除该评论（评论作者、文章作者或管理员/超管）
+ */
+function canDeleteComment(operator, commentAuthorId, articleAuthorId) {
+  if (!operator?.userId) return false;
+  if (canPinComment(operator, articleAuthorId)) return true;
+  return Boolean(commentAuthorId && String(operator.userId) === String(commentAuthorId));
+}
+
+function normalizeCommentImages(rawImages) {
+  if (!Array.isArray(rawImages)) return [];
+  return rawImages
+    .map((u) => String(u || '').trim())
+    .filter((u) => /^https?:\/\/.+/i.test(u))
+    .slice(0, 3);
+}
+
+/**
+ * 提取评论正文中通过 @用户名 提及的去重用户名列表（单条最多触发 5 位）
+ */
+function extractMentionUsernames(content = '') {
+  if (!content || typeof content !== 'string') return [];
+  const matches = content.matchAll(/@([\u4e00-\u9fa5a-zA-Z0-9_-]{2,20})/g);
+  const seen = new Set();
+  for (const match of matches) {
+    const name = match[1];
+    if (name && !seen.has(name)) {
+      seen.add(name);
+      if (seen.size >= 5) break;
+    }
+  }
+  return Array.from(seen);
+}
+
+function serializeComment(row, likedSet, articleAuthorId) {
+  const plain = typeof row.get === 'function' ? row.get({ plain: true }) : row;
+  const id = String(plain.id);
+  const authorId = plain.userId ? String(plain.userId) : null;
+  return {
+    id,
+    articleId: String(plain.articleId),
+    userId: authorId,
+    level: plain.level,
+    rootCommentId: plain.rootCommentId ? String(plain.rootCommentId) : null,
+    parentId: plain.parentId ? String(plain.parentId) : null,
+    replyToUserId: plain.replyToUserId ? String(plain.replyToUserId) : null,
+    content: plain.content,
+    images: normalizeCommentImages(plain.images),
+    isTop: Boolean(plain.isTop),
+    likeCount: Number(plain.likeCount || 0),
+    replyCount: Number(plain.replyCount || 0),
+    status: Number(plain.status ?? 1),
+    likedByMe: likedSet.has(id),
+    isArticleAuthor: Boolean(articleAuthorId && authorId && String(articleAuthorId) === authorId),
+    createdAt: plain.createdAt,
+    user: plain.user
+      ? {
+          id: String(plain.user.id),
+          username: plain.user.username,
+          avatar: plain.user.avatar || ''
+        }
+      : null,
+    replyToUser: plain.replyToUser
+      ? {
+          id: String(plain.replyToUser.id),
+          username: plain.replyToUser.username,
+          avatar: plain.replyToUser.avatar || ''
+        }
+      : null
+  };
+}
 
 class CommentService {
   /**
-   * @description: 发表评论
-   * @param {*} authorId 创建文章的用户id
-   * @param {*} articleId 文章id
-   * @param {*} content 一级/二级评论内容
-   * @param {*} userId 当前用户id
-   * @param {*} entityType post 一级评论：对文章的评论；comment 二级评论：对评论的回复
-   * @param {*} entityId 文章评论时为文章ID，对评论的回复时为评论ID
-   * @param {*} parentId 一级评论时为null；二级评论时为一级评论的评论id
-   * @param {*} replyToUserId 一级评论时为null；二级评论时为回复评论对象的用户id
-   * @return {*}
+   * 批量查询当前用户对一组评论的点赞集合
    */
-  async sendComment({
-    authorId,
-    articleId,
-    content,
-    userId,
-    entityType,
-    entityId,
-    parentId,
-    replyToUserId,
-  }) {
-    const commentData = {};
-    authorId && Object.assign(commentData, { authorId });
-    articleId && Object.assign(commentData, { articleId });
-    content && Object.assign(commentData, { content });
-    userId && Object.assign(commentData, { userId });
-    entityType && Object.assign(commentData, { entityType });
-    entityId && Object.assign(commentData, { entityId });
-    parentId && Object.assign(commentData, { parentId });
-    replyToUserId && Object.assign(commentData, { replyToUserId });
-    const res = await Comment.create(commentData);
-
-    return res ? res.dataValues : null;
-  }
-
-  /**
-   * @description: 删除一级/二级评论
-   * @param {*} id 评论id
-   * @return {*}
-   */
-  async removeComment(id) {
-    // 该处多了一次查询是为了方便获取删除评论的信息以通知用户，单纯的删除操作不会返回具体的评论信息
-    const comment = await Comment.findOne({
+  async _getLikedCommentIdSet(commentIds, currentUserId) {
+    if (!currentUserId || !commentIds.length) return new Set();
+    const likes = await CommentLike.findAll({
+      attributes: ['commentId'],
       where: {
-        id,
-      },
+        userId: String(currentUserId),
+        commentId: { [Op.in]: commentIds.map(String) }
+      }
     });
-    if (!comment) return false;
-
-    const res = await comment.destroy();
-    return res ? res.dataValues : null;
+    return new Set(likes.map((item) => String(item.commentId)));
   }
 
   /**
-   * @description: 查询评论
-   * @param {*} id 评论id
-   * @param {*} entityId 文章评论时为文章ID，对评论的回复时为评论ID
-   * @param {*} entityType post 一级评论：对文章的评论；comment 二级评论：对评论的回复
-   * @return {*}
+   * 分页查询文章的一级评论（置顶优先，支持最热/最新排序，并附带每条前 2 条子评论预览）
    */
-  async findComment({ id, entityId, entityType }) {
-    const whereOpt = { entityId, entityType };
-    if (id) whereOpt.id = id; // 如果有传入id，则查询特定评论
-    // 查询所有一级评论和其回复
-    const res = await Comment.findAll({
-      // 1. 定义查询条件
-      where: whereOpt,
-      paranoid: false,
-      // 2. 定义关联模型和字段
+  async listArticleComments(
+    articleId,
+    { pageNum = 1, pageSize = 10, sort = 'hot' } = {},
+    currentUserId = null
+  ) {
+    const article = await Article.findByPk(String(articleId), {
+      attributes: ['id', 'userId', 'commentCount']
+    });
+    if (!article) {
+      throw AppError.notFound('文章不存在');
+    }
+
+    const {
+      offset,
+      limit,
+      pageNum: safePage,
+      pageSize: safeSize
+    } = parsePagination({ pageNum, pageSize }, { defaultSize: 10, maxSize: 50 });
+
+    const order =
+      sort === 'latest'
+        ? [
+            ['isTop', 'DESC'],
+            ['createdAt', 'DESC'],
+            ['id', 'DESC']
+          ]
+        : [
+            ['isTop', 'DESC'],
+            ['likeCount', 'DESC'],
+            ['replyCount', 'DESC'],
+            ['createdAt', 'DESC']
+          ];
+
+    const { count, rows } = await Comment.findAndCountAll({
+      where: {
+        articleId: String(articleId),
+        level: 1,
+        status: 1
+      },
       include: [
-        // 2.1 关联评论作者信息
         {
-          model: User, // 关联User模型
-          as: 'author', // 使用在Comment模型中定义的关联别名
-          attributes: ['id', 'username'], // 只返回用户的id和username字段
-        },
-        // 2.2 关联回复评论
+          model: User,
+          as: 'user',
+          attributes: ['id', 'username', 'avatar'],
+          required: false
+        }
+      ],
+      order,
+      offset,
+      limit
+    });
+
+    const rootIds = rows.map((r) => String(r.id));
+    // 使用 MySQL 8 窗口函数仅提取每条一级评论前 N 条子回复 ID，避免热评万级子回复全表拉进内存
+    const previewRepliesByRoot = new Map();
+    const allSubIds = [];
+    if (rootIds.length > 0) {
+      const topSubIdRows = await sequelize.query(
+        `SELECT id FROM (
+          SELECT id, root_comment_id,
+            ROW_NUMBER() OVER (PARTITION BY root_comment_id ORDER BY created_at ASC, id ASC) AS rn
+          FROM comments
+          WHERE root_comment_id IN (:rootIds) AND level = 2 AND status = 1 AND deleted_at IS NULL
+        ) ranked
+        WHERE rn <= :previewLimit`,
         {
-          model: Comment, // 关联Comment模型自身(自关联)
-          as: 'replies', // 使用在Comment模型中定义的关联别名
-          paranoid: false,
-          // 2.2.1 嵌套关联：回复的作者信息
+          replacements: { rootIds, previewLimit: SUB_COMMENT_PREVIEW_LIMIT },
+          type: QueryTypes.SELECT
+        }
+      );
+
+      const previewIds = topSubIdRows.map((r) => String(r.id));
+      if (previewIds.length > 0) {
+        const subRows = await Comment.findAll({
+          where: { id: { [Op.in]: previewIds } },
           include: [
             {
-              model: User, // 关联User模型
-              as: 'author', // 回复的作者
-              attributes: ['id', 'username'], // 只返回必要字段
+              model: User,
+              as: 'user',
+              attributes: ['id', 'username', 'avatar'],
+              required: false
             },
-            // 2.2.2 嵌套关联：回复的目标用户
             {
-              model: User, // 再次关联User模型
-              as: 'replyToUser', // 回复的目标用户
-              attributes: ['id', 'username'],
-            },
+              model: User,
+              as: 'replyToUser',
+              attributes: ['id', 'username', 'avatar'],
+              required: false
+            }
           ],
-          // 2.2.3 回复的排序规则
-          order: [['createdAt', 'ASC']], // 回复：旧→新（保证对话顺序）
-        },
-      ],
-      // 3. 主查询的排序规则
-      order: [['createdAt', 'DESC']], // // 一级评论：新→旧
+          order: [
+            ['createdAt', 'ASC'],
+            ['id', 'ASC']
+          ]
+        });
+
+        for (const sub of subRows) {
+          const rid = String(sub.rootCommentId);
+          if (!previewRepliesByRoot.has(rid)) previewRepliesByRoot.set(rid, []);
+          previewRepliesByRoot.get(rid).push(sub);
+          allSubIds.push(String(sub.id));
+        }
+      }
+    }
+
+    const likedSet = await this._getLikedCommentIdSet([...rootIds, ...allSubIds], currentUserId);
+    const articleAuthorId = article.userId ? String(article.userId) : null;
+
+    const list = rows.map((rootRow) => {
+      const serialized = serializeComment(rootRow, likedSet, articleAuthorId);
+      const previewRows = previewRepliesByRoot.get(serialized.id) || [];
+      return {
+        ...serialized,
+        repliesPreview: previewRows.map((sub) => serializeComment(sub, likedSet, articleAuthorId))
+      };
     });
 
-    // 将每个sequelize实例转换为纯js对象
-    const plainComments = res.map(comment => comment.get({ plain: true })) || [];
-    return plainComments;
-  }
-
-  /**
-   * @description: 更新站内消息数据（支持多条消息更新）
-   * @param {*} ids 评论id 数组
-   * @param {*} notice 未读消息, true已读，false未读
-   * @param {*} hide 消息显示状态，true隐藏，false显示
-   * @return {*}
-   */
-  async updateNotice({ ids, notice, hide }) {
-    const newComment = {};
-    notice !== undefined && Object.assign(newComment, { notice });
-    hide !== undefined && Object.assign(newComment, { hide });
-    // 如果未读消息数据不显示，则自动标记为已读
-    if (hide === true) newComment.notice = true;
-
-    // 当数据库里hide或notice字段与传入的值不同时，才更新
-    const res = await Comment.update(newComment, {
-      where: {
-        id: ids,
-        [Op.or]: [
-          { hide: { [Op.ne]: newComment.hide } },
-          { notice: { [Op.ne]: newComment.notice } },
-        ],
-      },
-    });
-
-    return res[0] > 0 ? res[0] : false;
-  }
-
-  /**
-   * @description: 查询未读消息数量
-   * @param {*} userId 当前用户id
-   * @return {*}
-   */
-  async findUnreadNotice(userId) {
-    const count = await Comment.count({
-      where: {
-        // 消息通知不显示自己评论自己和自己回复自己的通知
-        [Op.and]: [
-          { authorId: userId },
-          {
-            [Op.or]: [
-              {
-                entityType: 'post',
-                authorId: { [Op.ne]: col('userId') },
-              },
-              {
-                entityType: 'comment',
-                [Op.and]: [
-                  { replyToUserId: userId }, // 回复的目标用户是当前用户
-                  { userId: { [Op.ne]: col('replyToUserId') } },
-                ],
-              },
-            ],
-          },
-        ],
-        notice: false, // 未读消息
-        hide: false, // 显示状态
-      },
-    });
-
-    return count ? count : 0;
-  }
-
-  /**
-   * @description: 分页查询站内消息
-   * @param {*} userId 当前用户id
-   * @param {*} type 查询类型  all 查询所有消息；unread 查询未读消息；read 查询已读消息
-   * @param {*} pageNum 页数
-   * @param {*} pageSize 每页数据量
-   * @return {*}
-   */
-  async findNotice({ userId, type, pageNum, pageSize }) {
-    const whereOpt = {
-      authorId: userId,
-      userId: {
-        [Op.or]: {
-          [Op.ne]: userId,
-          [Op.is]: null,
-        }, // 确保不是自己的评论(包含已删除用户的评论)
-      },
-      hide: false, // 显示状态
+    return {
+      list,
+      total: count,
+      articleCommentCount: Number(article.commentCount || 0),
+      articleAuthorId,
+      pageNum: safePage,
+      pageSize: safeSize
     };
-    if (type === 'unread') {
-      whereOpt.notice = false; // 未读消息
-    } else if (type === 'read') {
-      whereOpt.notice = true; // 已读消息
+  }
+
+  /**
+   * 独立分页查询某条一级评论下的二级子评论（支持展开/收起与过多分页查看）
+   */
+  async listCommentReplies(
+    rootCommentId,
+    { pageNum = 1, pageSize = 10 } = {},
+    currentUserId = null
+  ) {
+    const rootComment = await Comment.findByPk(String(rootCommentId), {
+      attributes: ['id', 'articleId', 'level', 'status']
+    });
+    if (!rootComment || rootComment.level !== 1 || rootComment.status !== 1) {
+      throw AppError.notFound('目标评论不存在');
+    }
+
+    const article = await Article.findByPk(String(rootComment.articleId), {
+      attributes: ['id', 'userId']
+    });
+    const {
+      offset,
+      limit,
+      pageNum: safePage,
+      pageSize: safeSize
+    } = parsePagination({ pageNum, pageSize }, { defaultSize: 10, maxSize: 50 });
+
+    const { count, rows } = await Comment.findAndCountAll({
+      where: {
+        rootCommentId: String(rootCommentId),
+        level: 2,
+        status: 1
+      },
+      include: [
+        {
+          model: User,
+          as: 'user',
+          attributes: ['id', 'username', 'avatar'],
+          required: false
+        },
+        {
+          model: User,
+          as: 'replyToUser',
+          attributes: ['id', 'username', 'avatar'],
+          required: false
+        }
+      ],
+      order: [
+        ['createdAt', 'ASC'],
+        ['id', 'ASC']
+      ],
+      offset,
+      limit
+    });
+
+    const likedSet = await this._getLikedCommentIdSet(
+      rows.map((r) => String(r.id)),
+      currentUserId
+    );
+    const articleAuthorId = article?.userId ? String(article.userId) : null;
+
+    return {
+      list: rows.map((row) => serializeComment(row, likedSet, articleAuthorId)),
+      total: count,
+      hasMore: offset + rows.length < count,
+      pageNum: safePage,
+      pageSize: safeSize
+    };
+  }
+
+  /**
+   * 发表一级评论或二级回复（事务内同步评论计数，事务后触发站内通知与文章频道 WS 推送）
+   */
+  async createComment(
+    {
+      articleId,
+      content = '',
+      images = [],
+      rootCommentId = null,
+      parentId = null,
+      replyToUserId = null
+    },
+    operator
+  ) {
+    await userService.assertUserNotBanned(operator.userId, '发表评论');
+
+    const article = await Article.findByPk(String(articleId), {
+      attributes: ['id', 'title', 'userId', 'status']
+    });
+    if (!article || article.status !== 1) {
+      throw AppError.notFound('文章不存在或未发布');
+    }
+
+    let level = 1;
+    let resolvedRootId = null;
+    let resolvedParentId = null;
+    let resolvedReplyToUserId = null;
+
+    if (rootCommentId || parentId) {
+      const lookupId = String(rootCommentId || parentId);
+      const targetParent = await Comment.findByPk(lookupId, {
+        attributes: ['id', 'articleId', 'userId', 'level', 'rootCommentId', 'status']
+      });
+      if (
+        !targetParent ||
+        String(targetParent.articleId) !== String(articleId) ||
+        targetParent.status !== 1
+      ) {
+        throw AppError.notFound('回复的目标评论不存在');
+      }
+      level = 2;
+      resolvedRootId =
+        targetParent.level === 1 ? String(targetParent.id) : String(targetParent.rootCommentId);
+      resolvedParentId = String(parentId || targetParent.id);
+      resolvedReplyToUserId = replyToUserId
+        ? String(replyToUserId)
+        : targetParent.userId
+          ? String(targetParent.userId)
+          : null;
+    }
+
+    const normalizedImages = normalizeCommentImages(images);
+    const trimmedContent = String(content || '').trim();
+
+    const createdId = await withTransaction(async (transaction) => {
+      const created = await Comment.create(
+        {
+          articleId: String(articleId),
+          userId: String(operator.userId),
+          level,
+          rootCommentId: resolvedRootId,
+          parentId: resolvedParentId,
+          replyToUserId: resolvedReplyToUserId,
+          content: trimmedContent,
+          images: normalizedImages.length > 0 ? normalizedImages : null,
+          isTop: false,
+          likeCount: 0,
+          replyCount: 0,
+          status: 1
+        },
+        { transaction }
+      );
+
+      await Article.increment('commentCount', {
+        by: 1,
+        where: { id: String(articleId) },
+        transaction
+      });
+
+      if (level === 2 && resolvedRootId) {
+        await Comment.increment('replyCount', {
+          by: 1,
+          where: { id: resolvedRootId },
+          transaction
+        });
+      }
+
+      return String(created.id);
+    });
+
+    const fullRow = await Comment.findByPk(createdId, {
+      include: [
+        { model: User, as: 'user', attributes: ['id', 'username', 'avatar'], required: false },
+        {
+          model: User,
+          as: 'replyToUser',
+          attributes: ['id', 'username', 'avatar'],
+          required: false
+        }
+      ]
+    });
+
+    const serialized = serializeComment(fullRow, new Set(), article.userId);
+
+    // 事务外异步触发站内通知与实时推送（Fail-Open）
+    const preview =
+      trimmedContent.slice(0, 120) || (normalizedImages.length > 0 ? '[图片评论]' : '');
+    const notifiedUserIds = new Set([String(operator.userId)]);
+    if (level === 1 && article.userId) {
+      notifiedUserIds.add(String(article.userId));
+      void notificationService.createNotification({
+        fromUserId: operator.userId,
+        toUserId: article.userId,
+        articleId: article.id,
+        commentId: createdId,
+        type: notificationService.NOTIFICATION_TYPE.COMMENT_ARTICLE,
+        title: `${operator.username} 评论了你的文章`,
+        content: preview,
+        targetType: notificationService.TARGET_TYPE.ARTICLE,
+        targetId: article.id,
+        extra: { articleTitle: article.title }
+      });
+    } else if (level === 2) {
+      // 通知被回复人
+      if (resolvedReplyToUserId) {
+        notifiedUserIds.add(String(resolvedReplyToUserId));
+        void notificationService.createNotification({
+          fromUserId: operator.userId,
+          toUserId: resolvedReplyToUserId,
+          articleId: article.id,
+          commentId: createdId,
+          type: notificationService.NOTIFICATION_TYPE.REPLY_COMMENT,
+          title: `${operator.username} 回复了你的评论`,
+          content: preview,
+          targetType: notificationService.TARGET_TYPE.COMMENT,
+          targetId: createdId,
+          extra: { articleTitle: article.title, rootCommentId: resolvedRootId }
+        });
+      }
+      // 若文章作者不是被回复人且不是评论本人，也通知文章作者
+      if (
+        article.userId &&
+        String(article.userId) !== String(resolvedReplyToUserId || '') &&
+        String(article.userId) !== String(operator.userId)
+      ) {
+        notifiedUserIds.add(String(article.userId));
+        void notificationService.createNotification({
+          fromUserId: operator.userId,
+          toUserId: article.userId,
+          articleId: article.id,
+          commentId: createdId,
+          type: notificationService.NOTIFICATION_TYPE.COMMENT_ARTICLE,
+          title: `${operator.username} 在你的文章下发表了回复`,
+          content: preview,
+          targetType: notificationService.TARGET_TYPE.ARTICLE,
+          targetId: article.id,
+          extra: { articleTitle: article.title }
+        });
+      }
+    }
+
+    // 解析正文中的 @用户名 提及，向未被通知过的匹配用户发送实时站内提醒
+    const mentionNames = extractMentionUsernames(trimmedContent);
+    if (mentionNames.length > 0) {
+      void User.findAll({
+        where: { username: { [Op.in]: mentionNames } },
+        attributes: ['id', 'username'],
+        raw: true
+      })
+        .then((mentionedUsers) => {
+          for (const targetUser of mentionedUsers) {
+            const targetUid = String(targetUser.id);
+            if (notifiedUserIds.has(targetUid)) continue;
+            notifiedUserIds.add(targetUid);
+            void notificationService.createNotification({
+              fromUserId: operator.userId,
+              toUserId: targetUid,
+              articleId: article.id,
+              commentId: createdId,
+              type: notificationService.NOTIFICATION_TYPE.REPLY_COMMENT,
+              title: `${operator.username} 在评论中 @ 了你`,
+              content: preview,
+              targetType: notificationService.TARGET_TYPE.COMMENT,
+              targetId: createdId,
+              extra: { articleTitle: article.title, mention: true }
+            });
+          }
+        })
+        .catch(() => {});
+    }
+
+    void notificationService.publishRealtimeEvent(`comment:${String(articleId)}`, {
+      type: 'COMMENT_CREATED',
+      articleId: String(articleId),
+      comment: serialized
+    });
+
+    return serialized;
+  }
+
+  /**
+   * 幂等点赞 / 取消点赞评论（事务原子维护 likeCount 并触发点赞通知）
+   */
+  async toggleLike(commentId, operator, likeAction) {
+    const comment = await Comment.findByPk(String(commentId), {
+      attributes: ['id', 'articleId', 'userId', 'content', 'likeCount', 'status']
+    });
+    if (!comment || comment.status !== 1) {
+      throw AppError.notFound('评论不存在');
+    }
+
+    let changed = false;
+    await withTransaction(async (transaction) => {
+      const existing = await CommentLike.findOne({
+        where: { commentId: String(commentId), userId: String(operator.userId) },
+        transaction
+      });
+
+      if (likeAction === 'like' && !existing) {
+        await CommentLike.create(
+          { commentId: String(commentId), userId: String(operator.userId) },
+          { transaction }
+        );
+        await Comment.increment('likeCount', {
+          by: 1,
+          where: { id: String(commentId) },
+          transaction
+        });
+        changed = true;
+      } else if (likeAction === 'unlike' && existing) {
+        await CommentLike.destroy({
+          where: { id: existing.id },
+          transaction
+        });
+        await Comment.update(
+          { likeCount: literal('GREATEST(like_count - 1, 0)') },
+          { where: { id: String(commentId) }, transaction }
+        );
+        changed = true;
+      }
+    });
+
+    const refreshed = await Comment.findByPk(String(commentId), { attributes: ['likeCount'] });
+
+    if (changed && likeAction === 'like' && comment.userId) {
+      const article = await Article.findByPk(String(comment.articleId), { attributes: ['title'] });
+      void notificationService.createNotification({
+        fromUserId: operator.userId,
+        toUserId: comment.userId,
+        articleId: comment.articleId,
+        commentId: comment.id,
+        type: notificationService.NOTIFICATION_TYPE.LIKE_COMMENT,
+        title: `${operator.username} 赞了你的评论`,
+        content: String(comment.content || '').slice(0, 120),
+        targetType: notificationService.TARGET_TYPE.COMMENT,
+        targetId: comment.id,
+        extra: { articleTitle: article?.title || '' }
+      });
+    }
+
+    return {
+      commentId: String(commentId),
+      likedByMe: likeAction === 'like',
+      likeCount: Number(refreshed?.likeCount || 0)
+    };
+  }
+
+  /**
+   * 置顶 / 取消置顶一级评论（仅文章作者或管理员/超管；单篇文章仅保留 1 条置顶，新置顶自动替换旧置顶）
+   */
+  async pinComment(commentId, isTop, operator) {
+    const comment = await Comment.findByPk(String(commentId), {
+      attributes: ['id', 'articleId', 'level', 'status', 'isTop']
+    });
+    if (!comment) {
+      throw AppError.notFound('评论不存在');
+    }
+    if (comment.level !== 1) {
+      throw AppError.business('仅支持置顶一级主评论');
+    }
+
+    const article = await Article.findByPk(String(comment.articleId), {
+      attributes: ['id', 'userId']
+    });
+    if (!canPinComment(operator, article?.userId)) {
+      throw AppError.forbidden('仅文章作者或管理员可以置顶评论');
+    }
+
+    await withTransaction(async (transaction) => {
+      if (isTop) {
+        // 互斥置顶：先取消该文章下原有置顶评论
+        await Comment.update(
+          { isTop: false },
+          { where: { articleId: String(comment.articleId), isTop: true }, transaction }
+        );
+      }
+      await Comment.update(
+        { isTop: Boolean(isTop) },
+        { where: { id: String(commentId) }, transaction }
+      );
+    });
+
+    return { commentId: String(commentId), isTop: Boolean(isTop) };
+  }
+
+  /**
+   * 删除评论（作者/文章作者/管理员可删；一级评论级联清理二级子评论与点赞并准确回扣计数）
+   */
+  async deleteComment(commentId, operator) {
+    const comment = await Comment.findByPk(String(commentId), {
+      attributes: ['id', 'articleId', 'userId', 'level', 'rootCommentId']
+    });
+    if (!comment) {
+      throw AppError.notFound('评论不存在');
+    }
+
+    const article = await Article.findByPk(String(comment.articleId), {
+      attributes: ['id', 'userId']
+    });
+    if (!canDeleteComment(operator, comment.userId, article?.userId)) {
+      throw AppError.forbidden('您无权删除该评论');
+    }
+
+    const removedTotal = await withTransaction(async (transaction) => {
+      let targetIds = [String(comment.id)];
+      if (comment.level === 1) {
+        const children = await Comment.findAll({
+          attributes: ['id'],
+          where: { rootCommentId: String(comment.id) },
+          transaction
+        });
+        targetIds = [String(comment.id), ...children.map((c) => String(c.id))];
+      }
+
+      await CommentLike.destroy({
+        where: { commentId: { [Op.in]: targetIds } },
+        transaction
+      });
+
+      const deletedCount = await Comment.destroy({
+        where: { id: { [Op.in]: targetIds } },
+        transaction
+      });
+
+      if (deletedCount > 0) {
+        await Article.update(
+          { commentCount: literal(`GREATEST(comment_count - ${deletedCount}, 0)`) },
+          { where: { id: String(comment.articleId) }, transaction }
+        );
+      }
+
+      if (comment.level === 2 && comment.rootCommentId) {
+        await Comment.update(
+          { replyCount: literal('GREATEST(reply_count - 1, 0)') },
+          { where: { id: String(comment.rootCommentId) }, transaction }
+        );
+      }
+
+      return deletedCount;
+    });
+
+    return { commentId: String(commentId), removedCount: removedTotal };
+  }
+
+  /**
+   * 后台分页查询全部评论（支持关键词、文章、审核状态、置顶筛选）
+   */
+  async listAdminComments({ pageNum = 1, pageSize = 15, keyword, articleId, status, isTop } = {}) {
+    const {
+      offset,
+      limit,
+      pageNum: safePage,
+      pageSize: safeSize
+    } = parsePagination({ pageNum, pageSize }, { defaultSize: 15, maxSize: 100 });
+
+    const where = {};
+    if (keyword) {
+      where.content = { [Op.like]: `%${String(keyword).trim()}%` };
+    }
+    if (articleId) {
+      where.articleId = String(articleId);
+    }
+    if (status !== undefined && status !== '') {
+      where.status = Number(status);
+    }
+    if (isTop !== undefined && isTop !== '') {
+      where.isTop = isTop === true || isTop === 'true';
     }
 
     const { count, rows } = await Comment.findAndCountAll({
-      where: whereOpt,
+      where,
       include: [
-        // 关联评论作者信息
-        {
-          model: User, // 关联User模型
-          as: 'author', // 使用在Comment模型中定义的关联别名
-          required: false,
-          attributes: ['id', 'username'], // 只返回用户的id和username字段
-        },
+        { model: User, as: 'user', attributes: ['id', 'username', 'avatar'], required: false },
+        { model: Article, as: 'article', attributes: ['id', 'title', 'userId'], required: false }
       ],
-      order: [['createdAt', 'DESC']], // 一级评论：新→旧
-      limit: pageSize * 1, // 每页条数，转换为整数
-      offset: (pageNum - 1) * pageSize, // 偏移量，转换为整数
-      paranoid: false,
+      order: [
+        ['isTop', 'DESC'],
+        ['createdAt', 'DESC'],
+        ['id', 'DESC']
+      ],
+      offset,
+      limit
     });
 
-    const safeComments =
-      rows.map(comment => {
-        const plainComment = comment.get({ plain: true });
-        if (plainComment.deletedAt) {
-          return {
-            ...plainComment,
-            content: '该评论已被删除',
-          };
-        } else {
-          return plainComment;
-        }
-      }) || [];
-    return {
-      pageNum,
-      pageSize,
-      total: count,
-      list: safeComments,
-    };
+    const list = rows.map((row) => {
+      const plain = row.get({ plain: true });
+      return {
+        id: String(plain.id),
+        articleId: String(plain.articleId),
+        articleTitle: plain.article?.title || '-',
+        userId: plain.userId ? String(plain.userId) : null,
+        username: plain.user?.username || '匿名用户',
+        avatar: plain.user?.avatar || '',
+        level: plain.level,
+        rootCommentId: plain.rootCommentId ? String(plain.rootCommentId) : null,
+        content: plain.content,
+        isTop: Boolean(plain.isTop),
+        likeCount: Number(plain.likeCount || 0),
+        replyCount: Number(plain.replyCount || 0),
+        status: Number(plain.status ?? 1),
+        createdAt: plain.createdAt
+      };
+    });
+
+    return { list, total: count, pageNum: safePage, pageSize: safeSize };
+  }
+
+  /**
+   * 后台切换评论显示/隐藏状态
+   */
+  async updateCommentStatus(commentId, status) {
+    const [updated] = await Comment.update(
+      { status: Number(status) },
+      { where: { id: String(commentId) } }
+    );
+    if (!updated) throw AppError.notFound('评论不存在');
+    return { commentId: String(commentId), status: Number(status) };
   }
 }
-module.exports = new CommentService();
+
+const service = new CommentService();
+service.canPinComment = canPinComment;
+service.canDeleteComment = canDeleteComment;
+
+module.exports = service;

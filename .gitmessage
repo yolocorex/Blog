@@ -1,0 +1,23 @@
+# <type>(<scope>): <subject>（标题不超过 100 字符，末尾不加句号）
+#
+# 常用 type 类型：
+#   feat     新功能
+#   fix      修复缺陷
+#   docs     文档变更
+#   style    代码格式调整（不影响逻辑）
+#   refactor 代码重构
+#   perf     性能优化
+#   test     测试相关
+#   build    构建或依赖变更
+#   ci       CI/CD 配置变更
+#   chore    工程杂项/脚手架配置
+#   revert   回滚历史提交
+#
+# 示例：
+#   feat(web): 接入多环境配置与全链路静态质量门禁
+#   fix(article): 修复详情页 MarkdownImage Hook 调用规范问题
+#
+# 可选正文（空一行后填写变更动机与影响范围）：
+#
+# 可选页脚（关联 Issue 或 BREAKING CHANGE）：
+#   Closes #123

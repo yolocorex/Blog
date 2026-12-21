@@ -1,864 +1,1006 @@
-@use './themes.scss' as *;
 @use './mixins.scss' as mixins;
 
 .app-container {
-  @include use-theme {
-    color: get-var('--yolo-text');
-    background: get-var('--yolo-bg');
-  }
-
   display: flex;
+  flex-direction: column;
   width: 100%;
   min-height: 100%;
-  flex-direction: column;
+  color: var(--yolo-text);
+  background-color: var(--yolo-bg);
+  background-image: var(--yolo-bg-ambient);
+  background-repeat: no-repeat;
+}
 
-  .app-header {
-    @include use-theme {
-      color: get-var('--yolo-text');
-      background: get-var('--yolo-card-bg');
-      box-shadow: get-var('--yolo-header-shadow');
-    }
+/* ======================== 前台顶栏（Cupertino 毛玻璃） ======================== */
+.app-header {
+  @include mixins.frosted-glass;
 
-    position: sticky;
-    top: 0;
-    right: 0;
-    left: 0;
-    z-index: 40;
-    width: 100%;
-    height: 3.75rem;
-    transition: transform 0.3s ease;
-    transform: translateZ(0);
-    flex: 0 0 auto;
+  position: sticky;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 40;
+  flex: 0 0 auto;
+  width: 100%;
+  height: 3.5rem;
+  color: var(--yolo-text);
+  transform: translateZ(0);
+  transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1);
 
-    &.header-hidden {
-      transform: translateY(-100%);
-    }
+  &.header-hidden {
+    transform: translateY(-100%);
+  }
+}
 
-    .header-container {
-      @include use-theme {
-        color: get-var('--yolo-text');
-        background: get-var('--yolo-card-bg');
-      }
+.header-container {
+  display: flex;
+  align-items: center;
+  max-width: 90rem;
+  height: 3.5rem;
+  padding: 0 1.25rem;
+  margin: auto;
+  color: var(--yolo-text);
+}
 
-      overflow-x: hidden;
-      display: flex;
-      max-width: 90rem;
-      height: 3.75rem;
-      margin: auto;
-      padding: 0 1.25rem;
+.header-container .header-left {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  height: 100%;
 
-      @media screen and (width <= 52rem) {
-        justify-content: space-between;
-      }
+  > .ant-btn {
+    display: none;
+    margin-right: 0.75rem;
+    color: var(--yolo-header-btn-text);
+    background: var(--yolo-header-btn-bg);
+    border-color: var(--yolo-header-btn-border);
 
-      .header-left {
-        flex: 0 0 auto;
-        display: flex;
-        align-items: center;
-        height: 100%;
-
-        > .ant-btn {
-          @include use-theme {
-            color: get-var('--yolo-header-btn-text');
-            background: get-var('--yolo-header-btn-bg');
-            border-color: get-var('--yolo-header-btn-border');
-
-            &:hover {
-              border-color: get-var('--yolo-header-btn-border-hover');
-            }
-          }
-
-          display: none;
-          margin-right: 0.75rem;
-
-          @media screen and (width <= 52rem) {
-            display: block;
-          }
-        }
-
-        a {
-          display: flex;
-          height: 100%;
-          line-height: 3.75rem;
-          text-decoration: none;
-          color: inherit;
-          align-items: center;
-          cursor: pointer;
-          margin-right: 0.75rem;
-
-          .blog-logo {
-            width: 40px;
-            height: 40px;
-          }
-
-          .blog-name {
-            padding-left: 0.75rem;
-            font-size: 1.25rem;
-            font-weight: bold;
-
-            @media screen and (width <= 34rem) {
-              display: none;
-            }
-          }
-        }
-      }
-
-      .header-nav {
-        margin: 0 0.75rem;
-        flex: 1;
-
-        @media screen and (width <= 52rem) {
-          display: none;
-        }
-
-        .ant-menu {
-          @include use-theme {
-            background: get-var('--yolo-card-bg');
-          }
-
-          display: flex;
-          width: 100%;
-          font-size: 1.125rem;
-          border-bottom: none;
-
-          li {
-            @include use-theme {
-              color: get-var('--yolo-text');
-            }
-
-            line-height: 3.75rem;
-
-            &.ant-menu-item-selected a {
-              color: #1677ff;
-            }
-
-            .ant-menu-submenu-title {
-              @include use-theme {
-                color: get-var('--yolo-text');
-              }
-            }
-          }
-        }
-      }
-
-      .header-right {
-        flex: 0 0 auto;
-        display: flex;
-        align-items: center;
-        line-height: 3.75rem;
-
-        .ant-btn:nth-child(-n + 2),
-        .ant-avatar {
-          margin: 0 0.75rem;
-        }
-
-        .ant-flex,
-        .ant-badge {
-          margin-right: 0.75rem;
-        }
-
-        > .ant-btn:first-child,
-        > .ant-btn:nth-child(2) {
-          @include use-theme {
-            color: get-var('--yolo-header-btn-text');
-            background: get-var('--yolo-header-btn-bg');
-            border-color: get-var('--yolo-header-btn-border');
-
-            &:hover {
-              border-color: get-var('--yolo-header-btn-border-hover');
-            }
-          }
-
-          color: inherit;
-          background-color: inherit;
-          border-color: inherit;
-        }
-
-        > .ant-btn:first-child {
-          width: 150px;
-          padding: 0 0.5rem;
-          justify-content: start;
-
-          @media screen and (width <= 60rem) {
-            display: none;
-          }
-
-          > span {
-            font-size: 0.75rem;
-          }
-        }
-
-        > .ant-btn:nth-child(2) {
-          display: none;
-
-          @media screen and (width <= 60rem) {
-            display: block;
-          }
-        }
-
-        .ant-badge {
-          cursor: pointer;
-
-          .anticon-bell {
-            @include use-theme {
-              color: get-var('--yolo-notify-icon');
-            }
-
-            font-size: 1.5rem;
-
-            &.has-unread {
-              @include use-theme {
-                color: get-var('--yolo-has-unread-icon');
-              }
-            }
-          }
-
-          sup {
-            top: -4px;
-          }
-        }
-
-        .ant-avatar {
-          cursor: pointer;
-        }
-      }
+    &:hover {
+      border-color: var(--yolo-header-btn-border-hover);
     }
   }
 
-  .app-main {
+  a {
+    display: flex;
+    align-items: center;
+    height: 100%;
+    margin-right: 0.75rem;
+    line-height: 3.75rem;
+    color: inherit;
+    text-decoration: none;
+    cursor: pointer;
+  }
+}
+
+.header-container .blog-logo {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+}
+
+.header-container .blog-name {
+  @include mixins.respond-mobile {
+    display: none;
+  }
+
+  padding-left: 0.5rem;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.header-container .header-nav {
+  @include mixins.respond-tablet-down {
+    display: none;
+  }
+
+  flex: 1;
+  margin: 0 0.75rem;
+
+  .ant-menu {
     display: flex;
     width: 100%;
-    max-width: 75rem;
-    margin: 0 auto;
-    flex: 1;
-    flex-direction: column;
+    font-size: 0.9688rem;
+    background: transparent;
+    border-bottom: none;
+  }
 
-    .main-header {
-      @include use-theme {
-        background-color: get-var('--yolo-card-bg');
-        box-shadow: 0 1px 2px 0 get-var('--yolo-main-header-shadow');
-      }
+  .ant-menu li {
+    line-height: 3.5rem;
+    color: var(--yolo-text);
+  }
 
-      display: none;
-      position: sticky;
-      top: 3.75rem;
-      left: 0;
-      z-index: 30;
-      width: 100vw;
-      height: 2.875rem;
-      text-align: center;
-      transition: all 0.2s;
-      transition: top 0.3s ease;
-      transform: translateY(0);
-      flex: 0 0 auto;
-      margin-left: calc(50% - 50vw) !important;
-      margin-right: calc(50% - 50vw) !important;
-      overflow-x: auto;
-      white-space: nowrap;
+  .ant-menu-item-selected a {
+    font-weight: 600;
+    color: var(--yolo-accent);
+  }
+}
 
-      @media screen and (width <= 75rem) {
-        display: block !important;
-      }
+.header-container .header-right {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 10px;
+  align-items: center;
 
-      .horizontal-category-nav {
-        display: inline-block;
-        height: 100%;
-        white-space: nowrap;
+  .ant-avatar {
+    cursor: pointer;
+  }
+}
 
-        a {
-          @include use-theme {
-            color: get-var('--yolo-main-header-text');
-          }
+.client-header-avatar {
+  width: 34px;
+  height: 34px;
+  cursor: pointer;
+  object-fit: cover;
+  border: 1px solid var(--yolo-border-color);
+  border-radius: 50%;
+}
 
-          display: inline-block;
-          height: 100%;
-          padding: 0 0.75rem;
-          font-size: 0.875rem;
-          line-height: 2.875rem;
-          text-decoration: none;
-          cursor: pointer;
+.header-search-wide,
+.header-search-compact {
+  color: var(--yolo-header-btn-text);
+  background: var(--yolo-header-btn-bg);
+  border-color: var(--yolo-header-btn-border);
 
-          &:hover {
-            @include use-theme {
-              color: get-var('--yolo-main-header-text-select');
-            }
-          }
-        }
+  &:hover {
+    border-color: var(--yolo-header-btn-border-hover);
+  }
+}
 
-        .active-category {
-          @include use-theme {
-            color: get-var('--yolo-main-header-text-select');
-          }
-        }
-      }
+.header-search-wide {
+  @include mixins.respond-tablet-down {
+    display: none;
+  }
 
-      &.sticky {
-        top: 0;
-        transition: top 0.05s ease;
-      }
+  justify-content: flex-start;
+  width: 168px;
+  padding: 0 0.625rem;
+  border-radius: 999px;
+
+  > span {
+    font-size: 0.8125rem;
+  }
+}
+
+.header-search-compact {
+  display: none;
+  border-radius: 50%;
+}
+
+.header-right .ant-badge {
+  cursor: pointer;
+
+  .anticon-bell {
+    font-size: 1rem;
+    color: var(--yolo-notify-icon);
+
+    &.has-unread {
+      color: var(--yolo-has-unread-icon);
+    }
+  }
+
+  sup {
+    top: -4px;
+  }
+}
+
+/* ======================== 前台主体与导航 ======================== */
+.app-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
+  max-width: 75rem;
+  margin: 0 auto;
+}
+
+.main-header {
+  @include mixins.frosted-glass;
+
+  @include mixins.respond-tablet-down {
+    display: block !important;
+  }
+
+  position: sticky;
+  top: 3.5rem;
+  left: 0;
+  z-index: 30;
+  display: none;
+  flex: 0 0 auto;
+  width: 100%;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+  transform: translateY(0);
+  transition: top 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  &.sticky {
+    top: 0;
+    transition: top 0.12s ease;
+  }
+}
+
+.horizontal-category-nav {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  padding: 0.5rem 0.75rem;
+  white-space: nowrap;
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    height: 1.875rem;
+    padding: 0 0.875rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--yolo-main-header-text);
+    text-decoration: none;
+    cursor: pointer;
+    border-radius: 999px;
+    transition:
+      background-color 0.2s ease,
+      color 0.2s ease;
+
+    &:hover {
+      color: var(--yolo-main-header-text-select);
+      background-color: var(--yolo-sidebar-nav-bg);
+    }
+  }
+
+  .active-category {
+    font-weight: 600;
+    color: var(--yolo-category-text);
+    background-color: var(--yolo-category-bg-click);
+  }
+}
+
+.main-content {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  margin-top: 1.25rem;
+}
+
+.main-content--single {
+  margin: 20px 20px 0;
+}
+
+.sidebar-left {
+  @include mixins.respond-tablet-down {
+    display: none;
+  }
+
+  position: sticky;
+  top: 4.75rem;
+  flex: 0 0 auto;
+  width: 11.75rem;
+  max-height: calc(100vh - 6rem);
+  padding: 8px;
+  margin-left: 1.25rem;
+  overflow-x: hidden;
+  background: var(--yolo-card-bg);
+  border: 1px solid var(--yolo-border-color);
+  border-radius: var(--yolo-radius-lg);
+  box-shadow: var(--yolo-card-shadow);
+  transition: top 0.3s ease;
+
+  &.sticky {
+    top: 1.25rem;
+    max-height: calc(100vh - 2.5rem);
+  }
+}
+
+.vertical-category-nav {
+  a {
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    padding: 0.5625rem 0.875rem;
+    margin-bottom: 2px;
+    font-size: 0.9375rem;
+    font-weight: 500;
+    color: var(--yolo-sidebar-nav-text);
+    text-decoration: none;
+    cursor: pointer;
+    border-radius: var(--yolo-radius-md);
+    transition:
+      background-color 0.18s ease,
+      color 0.18s ease;
+
+    &:hover {
+      color: var(--yolo-category-text);
+      background-color: var(--yolo-sidebar-nav-bg);
     }
 
-    .main-content {
-      display: flex;
-      margin-top: 1.25rem;
-      flex: 1;
-      align-items: flex-start;
-
-      .sidebar-left {
-        @include use-theme {
-          background: get-var('--yolo-card-bg');
-        }
-
-        position: sticky;
-        top: 5rem;
-        width: 11.25rem;
-        max-height: calc(100vh - 6.3125rem);
-        padding: 8px;
-        border-radius: 4px;
-        transition: top 0.3s ease;
-        flex: 0 0 auto;
-        margin-left: 1.25rem;
-        overflow-x: hidden;
-
-        @media screen and (width <= 75rem) {
-          display: none;
-        }
-
-        .vertical-category-nav {
-          a {
-            @include use-theme {
-              color: get-var('--yolo-sidebar-nav-text');
-            }
-
-            display: flex;
-            z-index: 10;
-            padding: 0.625rem 1.0625rem;
-            border-radius: 4px;
-            font-size: 1rem;
-            font-weight: 500;
-            text-decoration: none;
-            align-items: center;
-            cursor: pointer;
-
-            i {
-              margin-right: 0.75rem;
-            }
-
-            &:hover {
-              @include use-theme {
-                color: get-var('--yolo-category-text');
-                background-color: get-var('--yolo-sidebar-nav-bg');
-              }
-            }
-          }
-
-          .active-category {
-            @include use-theme {
-              color: get-var('--yolo-category-text');
-              background-color: get-var('--yolo-category-bg-click');
-            }
-          }
-        }
-
-        &.sticky {
-          top: 1.25rem;
-          max-height: calc(100vh - 2.5rem);
-          transition: top 0.3s ease;
-        }
-      }
-
-      .entry-list-content {
-        flex: 1;
-        margin: 0 1.25rem;
-        overflow-x: hidden;
-
-        header {
-          @include use-theme {
-            background-color: get-var('--yolo-card-bg');
-          }
-
-          display: flex;
-          padding: 0.5rem 1.25rem;
-          border-radius: 4px;
-          line-height: normal;
-          justify-content: space-between;
-          align-items: center;
-          margin-bottom: 0.625rem;
-
-          .list-nav {
-            line-height: 1.75rem;
-
-            .new-sort-btn,
-            .hot-sort-btn {
-              @include use-theme {
-                color: get-var('--yolo-sort-text');
-              }
-
-              padding: 0 0.875rem;
-              cursor: pointer;
-            }
-
-            .new-sort-btn {
-              margin-left: -1.25rem;
-            }
-
-            .active-sort {
-              @include use-theme {
-                color: get-var('--yolo-sort-text-click');
-              }
-
-              font-weight: 500;
-            }
-          }
-
-          .sub-tags {
-            width: 9.375rem;
-            height: 1.75rem;
-
-            .ant-select-selector {
-              cursor: pointer;
-
-              .ant-select-selection-wrap {
-                font-size: 0.75rem;
-              }
-            }
-          }
-        }
-
-        .article-preview-list {
-          > .article-preview-list-item {
-            @include use-theme {
-              color: get-var('--yolo-text');
-              background: get-var('--yolo-card-bg');
-
-              &:hover {
-                background: get-var('--yolo-card-bg-hover');
-              }
-            }
-
-            @include mixins.article-preview-item-style;
-          }
-        }
-      }
-
-      .sidebar-right {
-        position: sticky;
-        top: 5rem;
-        width: 15rem;
-        max-height: calc(100vh - 6.3125rem);
-        transition: top 0.3s ease;
-        flex: 0 0 auto;
-        margin-right: 1.25rem;
-        overflow: hidden;
-
-        @media screen and (width <= 75rem) {
-          &.sticky {
-            top: 4rem !important;
-            max-height: calc(100vh - 5.25rem) !important;
-            transition: top 0.3s ease;
-          }
-
-          &:not(.sticky) {
-            top: 7.875rem !important;
-            max-height: calc(100vh - 9.125rem) !important;
-            transition: top 0.3s ease;
-          }
-        }
-
-        @media screen and (width <= 62.5rem) {
-          display: none;
-        }
-
-        .author-info {
-          @include use-theme {
-            color: get-var('--yolo-text');
-            background-color: get-var('--yolo-card-bg');
-          }
-
-          padding: 1.75rem 0.5rem 0.75rem;
-          border-radius: 4px;
-          text-align: center;
-          margin-bottom: 1.25rem;
-
-          .author-avatar {
-            img {
-              width: 90px;
-              height: 90px;
-              border-radius: 50%;
-              transition: transform 0.3s ease;
-
-              &:hover {
-                transform: scale(1.1);
-              }
-            }
-          }
-
-          .author-name {
-            margin: 0.875rem 0;
-            font-size: 1.25rem;
-            font-weight: 700;
-          }
-
-          .personal-signature {
-            @include use-theme {
-              color: get-var('--yolo-signature-text');
-            }
-
-            font-size: 0.75rem;
-            line-height: 1.25rem;
-            margin-bottom: 0.75rem;
-          }
-
-          .social-links {
-            a {
-              @include use-theme {
-                background-color: get-var('--yolo-social-bg');
-              }
-
-              display: inline-flex;
-              width: 2.25rem;
-              height: 2.25rem;
-              border-radius: 12px;
-              font-size: 1.375rem;
-              text-decoration: none;
-              color: inherit;
-              align-items: center;
-              justify-content: center;
-              cursor: pointer;
-
-              &:nth-child(n + 2) {
-                margin-left: 0.625rem;
-              }
-
-              &.icon-github-circle {
-                @include use-theme {
-                  color: get-var('--yolo-github-icon-text');
-
-                  &:hover {
-                    color: #fff;
-                    background: #000;
-                  }
-                }
-              }
-
-              &.icon-gitee-circle {
-                @include use-theme {
-                  color: get-var('--yolo-gitee-icon-text');
-
-                  &:hover {
-                    color: #fff;
-                    background: #da3535;
-                  }
-                }
-              }
-            }
-          }
-        }
-
-        .hot-list {
-          // background: #fff;
-          @include use-theme {
-            color: get-var('--yolo-text');
-            background-color: get-var('--yolo-card-bg');
-          }
-
-          padding: 0.75rem 0.5rem;
-          border-radius: 4px;
-
-          .hot-item-header {
-            display: flex;
-            padding: 0 0.5rem;
-            margin-bottom: 0.75rem;
-            justify-content: space-between;
-            align-items: center;
-
-            .hot-title {
-              i {
-                color: red;
-              }
-
-              .title-text {
-                font-size: 1rem;
-                font-weight: 500;
-                margin-left: 0.5rem;
-              }
-            }
-
-            .item-header-button {
-              cursor: pointer;
-              font-size: 0.75rem;
-              color: #8a919f;
-
-              &:hover {
-                color: #1e80ff;
-              }
-
-              .header-button-text {
-                margin-left: 4px;
-              }
-            }
-          }
-
-          .divider {
-            box-sizing: border-box;
-            width: 100%;
-            height: 1px;
-            margin-bottom: 4px;
-
-            .content {
-              height: 100%;
-              margin: 0 0.5rem;
-              background: rgb(228 230 235 / 50%);
-            }
-          }
-
-          .hot-item-body {
-            ul {
-              list-style: none;
-              margin: 0;
-              padding: 0;
-
-              li {
-                display: flex;
-                height: 1.375rem;
-                padding: 0.5rem;
-                border-radius: 4px;
-                font-size: 0.875rem;
-                align-items: center;
-
-                &:hover {
-                  @include use-theme {
-                    background-color: get-var('--yolo-hot-item-bg-hover');
-                  }
-                }
-
-                .body-index {
-                  width: 1.5635rem;
-                  font-size: 1rem;
-                  font-weight: bold;
-                  line-height: 2.375rem;
-                  text-align: left;
-                  flex: 0 0 auto;
-                  color: #8a919f;
-                }
-
-                .hot-item-text {
-                  flex: 1;
-                  min-width: 0;
-                  cursor: pointer;
-
-                  a {
-                    display: block;
-                    line-height: 2.375rem;
-                    text-decoration: none;
-                    color: inherit;
-                    overflow: hidden;
-                    text-overflow: ellipsis;
-                    white-space: nowrap;
-                    cursor: pointer;
-                  }
-                }
-              }
-            }
-          }
-        }
-
-        &.sticky {
-          top: 1.25rem;
-          max-height: calc(100vh - 2.5rem);
-          transition: top 0.3s ease;
-        }
-      }
-
-      .profile-container {
-        @include use-theme {
-          background-color: get-var('--yolo-card-bg');
-        }
-
-        width: 100%;
-        min-height: 35rem;
-        border-radius: 4px;
-        overflow-x: auto;
-        margin-bottom: 20px;
-
-        .ant-spin {
-          max-height: none;
-        }
-
-        .ant-spin-container {
-          display: flex;
-          width: 100%;
-          min-height: 35rem;
-
-          .profile-sidebar {
-            @include use-theme {
-              background-color: get-var('--yolo-profile-sidebar-bg');
-            }
-
-            width: 17rem;
-            padding: 1rem;
-            flex: 0 0 auto;
-
-            .profile-avatar {
-              display: flex;
-              justify-content: center;
-              position: relative;
-              width: 100%;
-              height: 5.625rem;
-
-              .avatar-overlay {
-                opacity: 0;
-
-                &:hover {
-                  opacity: 1;
-                }
-              }
-
-              > .anticon-user,
-              > .click-cover {
-                width: 5.625rem;
-                height: 5.625rem;
-                border-radius: 50%;
-                object-fit: cover;
-
-                &:hover {
-                  cursor: pointer;
-                }
-              }
-
-              > .anticon-user {
-                display: inline-flex;
-                font-size: 4rem;
-                justify-content: center;
-                color: #fff;
-                background: rgb(0 0 0 / 25%);
-                align-items: center;
-              }
-
-              > .click-cover {
-                display: flex;
-                position: absolute;
-                top: 50%;
-                left: 50%;
-                color: #e0e0e0;
-                opacity: 0;
-                transform: translate(-50%, -50%);
-                flex-direction: column;
-                justify-content: center;
-                align-items: center;
-
-                &:hover {
-                  background: rgb(0 0 0 / 40%);
-                  opacity: 1;
-                }
-
-                > .anticon-plus-circle {
-                  font-size: 1.25rem;
-                }
-              }
-            }
-
-            .profile-username {
-              font-size: 1.25rem;
-              font-weight: bold;
-              line-height: 60px;
-              text-align: center;
-            }
-
-            .profile-info {
-              display: flex;
-              width: 100%;
-              flex-direction: column;
-              align-items: center;
-
-              .info-row {
-                display: flex;
-                width: 100%;
-                line-height: 1.8;
-
-                .label {
-                  width: 6rem;
-                  flex: 0 0 auto;
-                  text-align: right;
-                }
-
-                .value {
-                  flex: 1;
-                  margin-left: 0.25rem;
-                  overflow: hidden;
-                  text-overflow: ellipsis;
-                  white-space: nowrap;
-                }
-              }
-            }
-          }
-
-          .profile-content {
-            padding: 1rem;
-            flex: 1;
-          }
-
-          .profile-form-footer-item {
-            text-align: center;
-
-            > .ant-row {
-              justify-content: center;
-            }
-          }
-        }
-      }
-
-      .favorites-container {
-        width: 100%;
-
-        .ant-spin {
-          max-height: none;
-        }
-
-        .ant-spin-container {
-          .favorites-operate {
-            @include use-theme {
-              background-color: get-var('--yolo-card-bg');
-            }
-
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 0.5rem 1.25rem;
-            margin-bottom: 0.625rem;
-            border-radius: 4px;
-
-            .ant-select {
-              width: 10rem;
-            }
-          }
-
-          .favorites-main {
-            .article-preview-list {
-              position: relative;
-
-              > .ant-checkbox-wrapper {
-                position: absolute;
-                top: 4px;
-                left: 6px;
-              }
-
-              > .article-preview-list-item {
-                @include use-theme {
-                  color: get-var('--yolo-text');
-                  background: get-var('--yolo-card-bg');
-
-                  &:hover {
-                    background: get-var('--yolo-card-bg-hover');
-                  }
-                }
-
-                @include mixins.article-preview-item-style;
-              }
-            }
-          }
-        }
-      }
+    i {
+      margin-right: 0.625rem;
+    }
+  }
+
+  .active-category {
+    font-weight: 600;
+    color: var(--yolo-category-text);
+    background-color: var(--yolo-category-bg-click);
+  }
+}
+
+/* ======================== 文章列表区 ======================== */
+.entry-list-content {
+  flex: 1;
+  min-width: 0;
+  margin: 0 1.25rem;
+  overflow-x: hidden;
+}
+
+.entry-list-content .list-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.625rem 1.125rem;
+  margin-bottom: 0.75rem;
+  line-height: normal;
+  background-color: var(--yolo-card-bg);
+  border: 1px solid var(--yolo-border-color);
+  border-radius: var(--yolo-radius-lg);
+  box-shadow: var(--yolo-card-shadow);
+}
+
+.entry-list-content .list-nav {
+  line-height: 1.75rem;
+
+  .new-sort-btn,
+  .hot-sort-btn {
+    padding: 0 0.875rem;
+    color: var(--yolo-sort-text);
+    cursor: pointer;
+  }
+
+  .new-sort-btn {
+    margin-left: -1.25rem;
+  }
+
+  .active-sort {
+    font-weight: 500;
+    color: var(--yolo-sort-text-click);
+  }
+}
+
+.entry-list-content .sub-tags {
+  width: 9.375rem;
+  height: 1.75rem;
+
+  .ant-select-selector {
+    cursor: pointer;
+  }
+
+  .ant-select-selection-wrap {
+    font-size: 0.75rem;
+  }
+}
+
+.entry-list-content .article-preview-list > .article-preview-list-item {
+  @include mixins.article-preview-item-style;
+
+  color: var(--yolo-text);
+  background: var(--yolo-card-bg);
+
+  &:hover {
+    background: var(--yolo-card-bg-hover);
+  }
+}
+
+/* ======================== 右侧栏（作者卡片与热门榜） ======================== */
+.sidebar-right {
+  @include mixins.respond-tablet-down {
+    &.sticky {
+      top: 4rem !important;
+      max-height: calc(100vh - 5.25rem) !important;
+    }
+
+    &:not(.sticky) {
+      top: 7.875rem !important;
+      max-height: calc(100vh - 9.125rem) !important;
+    }
+  }
+
+  @include mixins.respond-mobile {
+    display: none;
+  }
+
+  position: sticky;
+  top: 5rem;
+  flex: 0 0 auto;
+  width: 15rem;
+  max-height: calc(100vh - 6.3125rem);
+  padding-top: 4px;
+  margin-top: -4px;
+  margin-right: 1.25rem;
+  overflow: visible;
+  transition: top 0.3s ease;
+
+  &.sticky {
+    top: 1.25rem;
+    max-height: calc(100vh - 2.5rem);
+  }
+}
+
+.author-info {
+  padding: 1.5rem 0.75rem 1rem;
+  margin-bottom: 1rem;
+  color: var(--yolo-text);
+  text-align: center;
+  background-color: var(--yolo-card-bg);
+  border: 1px solid var(--yolo-border-color);
+  border-radius: var(--yolo-radius-lg);
+  box-shadow: var(--yolo-card-shadow);
+}
+
+.author-info .author-avatar img {
+  width: 90px;
+  height: 90px;
+  border-radius: 50%;
+  transition: transform 0.3s ease;
+
+  &:hover {
+    transform: scale(1.1);
+  }
+}
+
+.author-info .author-name {
+  margin: 0.875rem 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.author-info .personal-signature {
+  margin-bottom: 0.75rem;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  color: var(--yolo-signature-text);
+}
+
+.author-info .social-links a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  font-size: 1.375rem;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  background-color: var(--yolo-social-bg);
+  border-radius: 12px;
+
+  &:nth-child(n + 2) {
+    margin-left: 0.625rem;
+  }
+
+  &.icon-github-circle {
+    color: var(--yolo-github-icon-text);
+
+    &:hover {
+      color: #fff;
+      background: #000;
+    }
+  }
+
+  &.icon-gitee-circle {
+    color: var(--yolo-gitee-icon-text);
+
+    &:hover {
+      color: #fff;
+      background: #da3535;
+    }
+  }
+}
+
+.hot-list {
+  padding: 0.875rem 0.625rem;
+  color: var(--yolo-text);
+  background-color: var(--yolo-card-bg);
+  border: 1px solid var(--yolo-border-color);
+  border-radius: var(--yolo-radius-lg);
+  box-shadow: var(--yolo-card-shadow);
+}
+
+.hot-list .hot-item-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.hot-list .hot-title i {
+  color: red;
+}
+
+.hot-list .hot-title .title-text {
+  margin-left: 0.5rem;
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+.hot-list .item-header-button {
+  font-size: 0.75rem;
+  color: #8a919f;
+  cursor: pointer;
+
+  &:hover {
+    color: #1e80ff;
+  }
+
+  .header-button-text {
+    margin-left: 4px;
+  }
+}
+
+.hot-list .divider {
+  box-sizing: border-box;
+  width: 100%;
+  height: 1px;
+  margin-bottom: 4px;
+
+  .content {
+    height: 100%;
+    margin: 0 0.5rem;
+    background: rgb(228 230 235 / 50%);
+  }
+}
+
+.hot-list .hot-item-body ul {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.hot-list .hot-item-body li {
+  display: flex;
+  align-items: center;
+  height: 1.375rem;
+  padding: 0.5rem;
+  font-size: 0.875rem;
+  border-radius: 4px;
+
+  &:hover {
+    background-color: var(--yolo-hot-item-bg-hover);
+  }
+}
+
+.hot-list .body-index {
+  flex: 0 0 auto;
+  width: 1.5635rem;
+  font-size: 1rem;
+  font-weight: bold;
+  line-height: 2.375rem;
+  color: #8a919f;
+  text-align: left;
+}
+
+.hot-list .hot-item-text {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+
+  a {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 2.375rem;
+    color: inherit;
+    white-space: nowrap;
+    text-decoration: none;
+    cursor: pointer;
+  }
+}
+
+/* ======================== 收藏卡片内嵌 PreviewArticle 与 Checkbox 桥接 ======================== */
+.favorites-card-row > .article-preview-list-item {
+  @include mixins.article-preview-item-style;
+
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-left: 14px;
+  margin-bottom: 0;
+  color: inherit;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+
+  &:hover {
+    background: transparent;
+  }
+}
+
+.favorites-card-check {
+  .ant-checkbox-wrapper {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+  }
+
+  .ant-checkbox {
+    top: 0;
+  }
+
+  .ant-checkbox-inner {
+    width: 18px;
+    height: 18px;
+    background-color: var(--yolo-elevated-bg);
+    border: 2px solid #8e8e93;
+    border-radius: 5px;
+    transition:
+      background-color 0.18s ease,
+      border-color 0.18s ease;
+  }
+
+  .ant-checkbox-checked .ant-checkbox-inner {
+    background-color: var(--yolo-accent);
+    border-color: var(--yolo-accent);
+  }
+}
+
+/* ======================== 前台平板与移动端响应式覆写（置于底部保证层叠生效） ======================== */
+@include mixins.respond-tablet-down {
+  .header-container {
+    justify-content: space-between;
+  }
+
+  .header-container .header-left > .ant-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .header-search-compact {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
+@include mixins.respond-tablet {
+  .main-content--single {
+    margin: 14px 14px 0;
+  }
+}
+
+@include mixins.respond-mobile {
+  .header-container {
+    padding: 0 0.75rem;
+  }
+
+  .header-container .header-right {
+    gap: 0.5rem;
+  }
+
+  .client-header-avatar {
+    width: 32px;
+    height: 32px;
+  }
+
+  .main-content {
+    margin-top: 0.75rem;
+  }
+
+  .main-content--single {
+    margin: 10px 10px max(16px, env(safe-area-inset-bottom));
+  }
+
+  .entry-list-content {
+    margin: 0 0.75rem;
+  }
+}
+
+/* ======================== 当前登录用户侧栏名片样式 ======================== */
+@keyframes yolo-online-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgb(34 197 94 / 55%);
+  }
+
+  70% {
+    box-shadow: 0 0 0 6px rgb(34 197 94 / 0%);
+  }
+
+  100% {
+    box-shadow: 0 0 0 0 rgb(34 197 94 / 0%);
+  }
+}
+
+.author-info--editorial {
+  position: relative;
+  box-sizing: border-box;
+  padding: 1.5rem 1rem 1.125rem;
+  overflow: hidden;
+  transition:
+    border-color 0.25s ease,
+    box-shadow 0.25s ease,
+    transform 0.25s ease;
+
+  &:hover {
+    border-color: var(--yolo-accent);
+    box-shadow:
+      0 12px 28px -12px var(--yolo-accent-soft),
+      var(--yolo-card-shadow);
+    transform: translateY(-2px);
+  }
+
+  .author-name {
+    margin: 0;
+    font-size: 1.0625rem;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+
+  .personal-signature {
+    margin: 6px 0 0;
+    line-height: 1.45;
+  }
+}
+
+.author-banner {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 76px;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at 18% 20%, var(--yolo-accent-soft) 0%, transparent 56%),
+    radial-gradient(circle at 86% 12%, var(--yolo-accent-soft) 0%, transparent 48%),
+    radial-gradient(var(--yolo-border-strong) 1px, transparent 1px),
+    linear-gradient(180deg, var(--yolo-accent-soft) 0%, transparent 100%);
+  background-size:
+    100% 100%,
+    100% 100%,
+    14px 14px,
+    100% 100%;
+  opacity: 0.92;
+}
+
+.author-avatar--ring {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 76px;
+  height: 76px;
+  padding: 3px;
+  margin-top: 6px;
+  background: var(--yolo-card-bg);
+  border: 2px solid var(--yolo-accent);
+  border-radius: 50%;
+  box-shadow: 0 8px 22px -6px var(--yolo-accent-soft);
+  transition:
+    transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.28s ease;
+
+  &:hover {
+    box-shadow: 0 10px 26px -4px var(--yolo-accent-soft);
+    transform: scale(1.05);
+  }
+
+  img {
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover;
+    border-radius: 50%;
+
+    &:hover {
+      transform: none !important;
+    }
+  }
+}
+
+.author-status-dot {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 12px;
+  height: 12px;
+  background: #22c55e;
+  border: 2px solid var(--yolo-card-bg);
+  border-radius: 50%;
+  animation: yolo-online-pulse 2.2s infinite;
+}
+
+.author-name-row {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 10px;
+}
+
+.author-stats-grid {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+  padding: 10px 4px;
+  margin-top: 14px;
+  background: var(--yolo-bg);
+  border: 1px solid var(--yolo-border-color);
+  border-radius: 12px;
+}
+
+.author-stat-cell {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
+  min-width: 0;
+  padding: 2px 4px;
+  border-radius: 8px;
+  transition:
+    background-color 0.18s ease,
+    color 0.18s ease;
+
+  &:not(:last-child)::after {
+    position: absolute;
+    top: 20%;
+    right: 0;
+    bottom: 20%;
+    width: 1px;
+    content: '';
+    background: var(--yolo-border-color);
+  }
+}
+
+.author-stat-cell--clickable {
+  cursor: pointer;
+
+  &:hover {
+    background: var(--yolo-accent-soft);
+
+    .author-stat-value,
+    .author-stat-label {
+      color: var(--yolo-accent);
+    }
+  }
+}
+
+.author-stat-value {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  color: var(--yolo-text);
+  white-space: nowrap;
+}
+
+.author-stat-label {
+  font-size: 0.72rem;
+  color: var(--yolo-text-secondary);
+}
+
+.author-social-icons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 12px;
+}
+
+.author-social-btn {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  padding: 4px 12px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--yolo-text);
+  text-decoration: none;
+  background: var(--yolo-social-bg);
+  border: 1px solid var(--yolo-border-color);
+  border-radius: 999px;
+  transition:
+    color 0.16s ease,
+    border-color 0.16s ease,
+    background-color 0.16s ease,
+    transform 0.16s ease;
+
+  &:hover {
+    color: var(--yolo-accent);
+    background: var(--yolo-accent-soft);
+    border-color: var(--yolo-accent);
+    transform: translateY(-1px);
+  }
+}
+
+.author-quick-actions {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  margin-top: 14px;
+}
+
+.author-action-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--yolo-text);
+  cursor: pointer;
+  background: var(--yolo-bg);
+  border: 1px solid var(--yolo-border-color);
+  border-radius: 999px;
+  transition:
+    color 0.18s ease,
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    transform 0.18s ease;
+
+  &:hover {
+    color: var(--yolo-accent);
+    background: var(--yolo-accent-soft);
+    border-color: var(--yolo-accent);
+    transform: translateY(-1px);
+  }
+
+  &:active {
+    transform: translateY(0);
+  }
+}
+
+.author-guest-action {
+  display: flex;
+  justify-content: center;
+  margin-top: 14px;
+}
+
+.article-preview-list > .article-preview-list-item {
+  position: relative;
+  transition:
+    transform 0.22s ease,
+    border-color 0.22s ease,
+    box-shadow 0.22s ease;
+
+  &::before {
+    position: absolute;
+    top: 16px;
+    bottom: 16px;
+    left: 0;
+    width: 3px;
+    content: '';
+    background: var(--yolo-accent);
+    border-radius: 0 4px 4px 0;
+    opacity: 0;
+    transition: opacity 0.22s ease;
+  }
+
+  &:hover {
+    transform: translateY(-1px);
+
+    &::before {
+      opacity: 1;
     }
   }
 }

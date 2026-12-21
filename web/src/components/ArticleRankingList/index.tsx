@@ -15,7 +15,6 @@ import api from '@/api';
 import type { ArticleSearchResult } from '@/types/app/common';
 
 const ArticleRankingList = () => {
-  console.log('文章榜渲染');
   const [pageNum, setPageNum] = useState(1);
   const [articles, setArticles] = useState<ArticleSearchResult['list']>([]);
 
@@ -31,7 +30,6 @@ const ArticleRankingList = () => {
    * @return {*}
    */
   const getHotArticle = () => {
-    console.log('获取热门文章');
     if (pageNum >= 2) {
       setPageNum(1);
     } else {

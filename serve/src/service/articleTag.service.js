@@ -13,9 +13,9 @@ class ArticleTagService {
       const usageCount = await ArticleTag.count({
         where: {
           tagId: {
-            [Op.in]: idOrIds,
-          },
-        },
+            [Op.in]: idOrIds
+          }
+        }
       });
 
       // 如果 count > 0，说明至少有一个标签被文章使用
@@ -23,7 +23,7 @@ class ArticleTagService {
     } else {
       // 处理单个标签ID
       const res = await ArticleTag.findOne({
-        where: { tagId: idOrIds },
+        where: { tagId: idOrIds }
       });
       return res ? res.dataValues : null;
     }

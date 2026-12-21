@@ -1,25 +1,26 @@
-@use './themes.scss' as *;
+@use '../../theme/styles';
 @use './mixins.scss' as mixins;
 @import '../iconfont/iconfont.css';
 
 html {
   width: 100%;
   height: 100%;
+  color: var(--yolo-text);
+  background: var(--yolo-bg);
 }
 
 body {
   width: 100%;
   height: 100%;
-  margin: 0;
   padding: 0;
+  margin: 0;
   font-family:
-    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans',
-    'PingFang SC', 'Microsoft YaHei', sans-serif;
-}
-
-::view-transition-new(root),
-::view-transition-old(root) {
-  animation: none;
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  color: var(--yolo-text);
+  background: var(--yolo-bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 /* stylelint-disable selector-max-id */
@@ -40,26 +41,27 @@ body {
   }
 }
 /* stylelint-enable selector-max-id */
+
 .text-area-with-count .ant-input-data-count {
   right: 0.5rem !important;
   bottom: 0.05rem !important;
 }
 
 .loading-overlay {
-  display: flex;
   position: fixed;
-  z-index: 9999;
-  background-color: #fff;
-  opacity: 1;
-  transition: opacity 0.4s ease-in-out;
   inset: 0;
+  z-index: 9999;
+  display: flex;
   align-items: center;
   justify-content: center;
   pointer-events: auto;
+  background-color: var(--yolo-card-bg);
+  opacity: 1;
+  transition: opacity 0.4s ease-in-out;
 
   &.fade-out {
-    opacity: 0;
     pointer-events: none;
+    opacity: 0;
   }
 }
 
@@ -68,511 +70,201 @@ body {
   line-height: 20px;
 }
 
-.sidebar-drawer-collapsed {
-  .ant-drawer-body {
-    @include use-theme {
-      color: get-var('--yolo-text');
-      background: get-var('--yolo-drawer-bg');
-    }
+/* ======================== 侧边抽屉（扁平化） ======================== */
+.sidebar-drawer-collapsed .ant-drawer-body {
+  padding: 0 0 0.75rem;
+  color: var(--yolo-text);
+  background: var(--yolo-drawer-bg);
+}
 
-    padding: 0 0 0.75rem;
+.menu-nav-drawer,
+.article-outline-drawer {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
 
-    .menu-nav-drawer {
-      display: flex;
-      flex-direction: column;
-      height: 100%;
+.menu-nav-drawer .drawer-header,
+.article-outline-drawer .drawer-header {
+  position: sticky;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 40;
+  width: 100%;
+  font-size: 1rem;
+  font-weight: bold;
+  line-height: 2.25rem;
+  text-align: center;
+  background: var(--yolo-card-bg);
+  box-shadow: var(--yolo-header-shadow);
+}
 
-      .drawer-header {
-        @include use-theme {
-          background: get-var('--yolo-card-bg');
-          box-shadow: get-var('--yolo-header-shadow');
-        }
+.menu-nav-drawer .drawer-header a {
+  width: auto;
+  line-height: 2.25rem;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
 
-        position: sticky;
-        top: 0;
-        right: 0;
-        left: 0;
-        z-index: 40;
-        width: 100%;
-        text-align: center;
+.menu-nav-drawer .drawer-header .blog-logo {
+  width: 24px;
+  height: 24px;
+  vertical-align: middle;
+}
 
-        a {
-          width: auto;
-          line-height: 2.25rem;
-          text-decoration: none;
-          color: inherit;
-          cursor: pointer;
+.menu-nav-drawer .drawer-header .blog-name {
+  padding-left: 0.75rem;
+  font-size: 1rem;
+  font-weight: bold;
+}
 
-          .blog-logo {
-            width: 24px;
-            height: 24px;
-            vertical-align: middle;
-          }
+.menu-nav-drawer .drawer-main {
+  padding: 0.75rem;
+  overflow-y: auto;
+}
 
-          .blog-name {
-            padding-left: 0.75rem;
-            font-size: 1rem;
-            font-weight: bold;
-          }
-        }
-      }
+.menu-nav-drawer .ant-menu {
+  background: var(--yolo-drawer-bg);
+  border-inline-end: none;
+}
 
-      .drawer-main {
-        padding: 0.75rem;
-        overflow-y: auto;
+.menu-nav-drawer .ant-menu-item,
+.menu-nav-drawer .ant-menu-submenu-title {
+  color: var(--yolo-sidebar-nav-text);
 
-        .ant-menu {
-          @include use-theme {
-            background: get-var('--yolo-drawer-bg');
-          }
-
-          border-inline-end: none;
-
-          .ant-menu-item,
-          .ant-menu-submenu .ant-menu-submenu-title {
-            @include use-theme {
-              color: get-var('--yolo-sidebar-nav-text');
-            }
-
-            &:hover {
-              @include use-theme {
-                color: get-var('--yolo-category-text');
-                background-color: get-var('--yolo-sidebar-nav-bg');
-              }
-            }
-          }
-
-          .ant-menu-item-selected {
-            @include use-theme {
-              color: get-var('--yolo-category-text');
-              background-color: get-var('--yolo-category-bg-click');
-            }
-          }
-        }
-      }
-    }
-
-    .article-outline-drawer {
-      display: flex;
-      flex-direction: column;
-      height: 100%;
-
-      .drawer-header {
-        @include use-theme {
-          background: get-var('--yolo-card-bg');
-          box-shadow: get-var('--yolo-header-shadow');
-        }
-
-        position: sticky;
-        top: 0;
-        right: 0;
-        left: 0;
-        z-index: 40;
-        width: 100%;
-        font-size: 1rem;
-        font-weight: bold;
-        line-height: 2.25rem;
-        text-align: center;
-      }
-
-      .drawer-main {
-        overflow-y: auto;
-
-        .ant-anchor-fixed {
-          padding: 1rem 0.75rem 1rem 0;
-
-          .ant-anchor-link-title {
-            &:not(.ant-anchor-link-title-active) {
-              @include use-theme {
-                color: get-var('--yolo-sidebar-nav-text');
-
-                &:hover {
-                  color: #1677ff;
-                }
-              }
-            }
-          }
-
-          .ant-anchor-link-title-active {
-            color: #1677ff;
-          }
-        }
-
-        .ant-anchor .ant-anchor-ink {
-          width: 5px;
-        }
-      }
-    }
+  &:hover {
+    color: var(--yolo-category-text);
+    background-color: var(--yolo-sidebar-nav-bg);
   }
 }
 
-.search-modal,
-.auth-modal {
-  .ant-modal-header {
-    margin-bottom: 1rem;
-  }
+.menu-nav-drawer .ant-menu-item-selected {
+  color: var(--yolo-category-text);
+  background-color: var(--yolo-category-bg-click);
+}
 
-  .search-modal-body {
-    .ant-input-affix-wrapper {
-      margin-bottom: 1rem;
-    }
+.article-outline-drawer .drawer-main {
+  overflow-y: auto;
+}
 
-    .article-preview-list {
-      > .article-preview-list-item {
-        @include use-theme {
-          color: get-var('--yolo-text');
-          background: get-var('--yolo-bg');
+.article-outline-drawer .ant-anchor-fixed {
+  padding: 1rem 0.75rem 1rem 0;
+}
 
-          &:hover {
-            background: get-var('--yolo-card-bg-hover');
-          }
-        }
+.article-outline-drawer .ant-anchor-link-title:not(.ant-anchor-link-title-active) {
+  color: var(--yolo-sidebar-nav-text);
 
-        @include mixins.article-preview-item-style;
-      }
-    }
-  }
-
-  .ant-input-affix-wrapper .ant-input-prefix {
-    margin-inline-end: 8px;
+  &:hover {
+    color: var(--yolo-accent);
   }
 }
 
-.base-form-container {
-  .range-input-form-item {
-    display: flex;
-
-    .ant-form-item {
-      flex: 1 1 auto;
-    }
-  }
-
-  .base-form-footer-item {
-    .ant-form-item-control {
-      max-width: none;
-
-      .ant-form-item-control-input-content {
-        text-align: center;
-      }
-    }
-  }
+.article-outline-drawer .ant-anchor-link-title-active {
+  color: var(--yolo-accent);
 }
 
-@include use-html-theme {
-  color: get-var('--yolo-text');
-  background: get-var('--yolo-bg');
+.article-outline-drawer .ant-anchor .ant-anchor-ink {
+  width: 5px;
+}
 
-  .ant-select-dropdown {
-    color: get-var('--yolo-select-selected-text');
-    background-color: get-var('--yolo-select-bg');
+/* ======================== 弹窗与表单 ======================== */
+.search-modal .ant-modal-header,
+.auth-modal .ant-modal-header {
+  margin-bottom: 1rem;
+}
 
-    .ant-select-item-option {
-      color: get-var('--yolo-select-selected-text');
+.search-modal .ant-input-affix-wrapper .ant-input-prefix,
+.auth-modal .ant-input-affix-wrapper .ant-input-prefix {
+  margin-inline-end: 8px;
+}
 
-      &:hover,
-      &.ant-select-item-option-active {
-        background-color: get-var('--yolo-select-item-bg-hover');
-      }
+.search-modal-body .ant-input-affix-wrapper {
+  margin-bottom: 1rem;
+}
 
-      &.ant-select-item-option-selected {
-        color: get-var('--yolo-select-selected-text');
-        background-color: get-var('--yolo-select-selected-bg');
-      }
-    }
-  }
+.search-modal-body .article-preview-list > .article-preview-list-item {
+  @include mixins.article-preview-item-style;
 
-  .ant-select {
-    border: 1px solid get-var('--yolo-select-border');
-    border-radius: 6px;
-    color: get-var('--yolo-select-text');
-    background-color: get-var('--yolo-select-bg');
+  color: var(--yolo-text);
+  background: var(--yolo-bg);
 
-    &:hover {
-      border-color: get-var('--yolo-select-border-hover');
-    }
-
-    &.ant-select-focused {
-      border-color: get-var('--yolo-select-border-hover');
-      box-shadow: 0 0 0 2px rgb(30 128 255 / 20%);
-    }
-
-    .ant-select-selector {
-      border: none;
-      border-radius: 6px;
-      color: get-var('--yolo-select-text');
-      background-color: get-var('--yolo-select-bg');
-    }
-
-    .ant-select-selection-placeholder {
-      color: get-var('--yolo-select-placeholder');
-    }
-
-    .ant-select-arrow {
-      color: get-var('--yolo-select-text');
-    }
-
-    // 下拉列表
-    .ant-select-dropdown {
-      background-color: get-var('--yolo-select-bg');
-
-      .ant-select-item-option {
-        color: get-var('--yolo-select-text');
-
-        &:hover,
-        &.ant-select-item-option-active,
-        &.ant-select-item-option-selected {
-          background-color: get-var('--yolo-select-item-bg-hover');
-        }
-      }
-    }
-  }
-
-  .ant-menu-submenu-popup .ant-menu-sub.ant-menu-vertical {
-    background-color: get-var('--yolo-select-bg');
-
-    .ant-menu-item {
-      color: get-var('--yolo-select-selected-text');
-
-      a:hover {
-        color: get-var('--yolo-select-selected-text');
-      }
-
-      &:hover,
-      &.ant-menu-item-active {
-        background-color: get-var('--yolo-select-item-bg-hover');
-      }
-
-      &.ant-menu-item-selected {
-        color: get-var('--yolo-select-selected-text');
-        background-color: get-var('--yolo-select-selected-bg');
-      }
-    }
-  }
-
-  .ant-dropdown {
-    .ant-dropdown-arrow {
-      &::after,
-      &::before {
-        border: 1px solid get-var('--yolo-dropdown-border');
-        background: get-var('--yolo-dropdown-bg');
-      }
-    }
-
-    .ant-dropdown-menu {
-      border: 1px solid get-var('--yolo-dropdown-border');
-      background: get-var('--yolo-dropdown-bg');
-
-      .ant-dropdown-menu-item {
-        color: get-var('--yolo-dropdown-text');
-
-        &:hover {
-          background: get-var('--yolo-dropdown-bg-hover');
-        }
-
-        &-selected {
-          background: get-var('--yolo-dropdown-bg-active');
-        }
-
-        &-disabled {
-          color: get-var('--yolo-dropdown-text-disabled');
-        }
-      }
-
-      .ant-dropdown-menu-item-divider {
-        border-color: get-var('--yolo-dropdown-driver');
-      }
-    }
-  }
-
-  .ant-skeleton-element,
-  .ant-skeleton-content .ant-skeleton-title,
-  .ant-skeleton-content .ant-skeleton-paragraph > li {
-    background-color: get-var('--yolo-skeleton-bg');
-  }
-
-  .ant-modal-content {
-    color: get-var('--yolo-text');
-    background: get-var('--yolo-card-bg');
-
-    .ant-modal-header,
-    .ant-input-affix-wrapper {
-      color: get-var('--yolo-text');
-      background: get-var('--yolo-card-bg');
-    }
-  }
-
-  .ant-modal-close {
-    border-radius: 50%;
+  &:hover {
+    background: var(--yolo-card-bg-hover);
   }
 }
 
-/* 🌚 暗黑主题 */
-[data-theme='dark'] .ant-modal-content {
-  color: rgb(255 255 255 / 85%);
-  background-color: #2f3a44;
-  box-shadow:
-    0 6px 16px rgb(0 0 0 / 45%),
-    0 3px 6px -4px rgb(0 0 0 / 60%),
-    0 9px 28px 8px rgb(0 0 0 / 40%);
+.base-form-container .range-input-form-item {
+  display: flex;
+
+  .ant-form-item {
+    flex: 1 1 auto;
+  }
 }
 
-[data-theme='dark'] .ant-modal-header {
-  color: rgb(255 255 255 / 85%);
-  background-color: #2f3a44;
-  border-bottom: 1px solid #3b474e;
+.base-form-container .base-form-footer-item .ant-form-item-control {
+  max-width: none;
 }
 
-[data-theme='dark'] .ant-modal-title {
-  color: rgb(255 255 255 / 85%);
+.base-form-container .base-form-footer-item .ant-form-item-control-input-content {
+  text-align: center;
 }
 
-[data-theme='dark'] .ant-modal-close {
-  color: rgb(255 255 255 / 55%);
-  background-color: transparent;
-  transition: all 0.2s ease;
+.ant-modal-close {
+  border-radius: 50%;
 }
 
-[data-theme='dark'] .ant-modal-close:hover {
-  color: rgb(255 255 255 / 85%);
-  background-color: rgb(255 255 255 / 8%);
-}
-
-[data-theme='dark'] .ant-modal-close:active {
-  color: rgb(255 255 255 / 100%);
-  background-color: rgb(255 255 255 / 15%);
-}
-
-[data-theme='dark'] .ant-form-item-label > label {
-  color: rgb(255 255 255 / 85%);
-}
-
-/* 输入框 */
-[data-theme='dark'] .ant-input,
-[data-theme='dark'] .ant-input-affix-wrapper {
-  color: rgb(255 255 255 / 85%) !important;
-  background-color: #354149;
-  transition: all 0.2s ease;
-  border-color: #44525a;
-}
-
-[data-theme='dark'] .ant-input:hover,
-[data-theme='dark'] .ant-input-affix-wrapper:hover {
-  border-color: #506068;
-}
-
-[data-theme='dark'] .ant-input:focus,
-[data-theme='dark'] .ant-input-affix-wrapper-focused {
-  border-color: #177ddc;
-  box-shadow: 0 0 0 2px rgb(23 125 220 / 20%);
-}
-
-[data-theme='dark'] .ant-input::placeholder {
-  color: rgb(255 255 255 / 45%);
-}
-
-/* 错误状态 */
-[data-theme='dark'] .ant-input-status-error,
-[data-theme='dark'] .ant-input-affix-wrapper-status-error {
-  background-color: #354149 !important;
-  border-color: #ff7875 !important;
-}
-
-[data-theme='dark'] .ant-input-status-error:focus,
-[data-theme='dark'] .ant-input-affix-wrapper-status-error-focused {
-  border-color: #ff4d4f !important;
-  box-shadow: 0 0 0 2px rgb(255 77 79 / 20%);
-}
-
-/* 按钮 */
-[data-theme='dark'] .ant-btn-primary {
-  color: #fff;
-  background-color: #177ddc;
-  border-color: #177ddc;
-}
-
-[data-theme='dark'] .ant-btn-primary:hover {
-  background-color: #3c9be8;
-  border-color: #3c9be8;
-}
-
-[data-theme='dark'] .ant-btn-primary:disabled {
-  color: rgb(255 255 255 / 25%);
-  background-color: #3b474e;
-  border-color: #3b474e;
-}
-
-[data-theme='light'] input:-webkit-autofill,
-[data-theme='light'] .ant-input:-webkit-autofill,
-[data-theme='light'] .ant-input-affix-wrapper input:-webkit-autofill {
-  transition: background-color 9999s ease-in-out 0s !important;
-  -webkit-text-fill-color: #000 !important;
-  -webkit-box-shadow: 0 0 0 1000px #fff inset !important;
-  box-shadow: 0 0 0 1000px #fff inset !important;
-  caret-color: #000 !important;
-}
-
-[data-theme='dark'] input:-webkit-autofill,
-[data-theme='dark'] .ant-input:-webkit-autofill,
-[data-theme='dark'] .ant-input-affix-wrapper input:-webkit-autofill {
-  transition: background-color 9999s ease-in-out 0s !important;
-  -webkit-text-fill-color: rgb(255 255 255 / 87%) !important;
-  -webkit-box-shadow: 0 0 0 1000px #354149 inset !important;
-  box-shadow: 0 0 0 1000px #354149 inset !important;
-  caret-color: #fff !important;
-}
-
-.panel-content {
+/* ======================== 用户头像悬浮菜单 ======================== */
+.user-popover-panel .panel-content {
   width: 11.25rem;
-  color: #333;
+  color: var(--yolo-text);
+}
 
-  .panel-name {
-    font-size: 1rem;
-    text-align: center;
-  }
+.user-popover-panel .panel-name {
+  font-size: 1rem;
+  text-align: center;
+}
 
-  .panel-menu__content {
-    .panel-menu__item {
-      display: flex;
-      padding: 8px 14px;
-      border-radius: 8px;
-      transition: background 0.3s;
-      align-items: center;
-      gap: 8px;
-      cursor: pointer;
+.user-popover-panel .panel-menu__item {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 14px;
+  cursor: pointer;
+  border-radius: 8px;
+  transition: background 0.3s;
 
-      &:hover {
-        background-color: #f5f5f5;
-      }
-    }
+  &:hover {
+    background-color: var(--yolo-dropdown-bg-hover);
   }
 }
 
-html[data-theme='dark'] .user-propver-panel {
-  .ant-popover-arrow {
-    &::after,
-    &::before {
-      background-color: #354149;
-    }
-  }
+/* ======================== 前后台顶栏统一图标按钮（32px × 32px / 16px 图标） ======================== */
+.yolo-header-icon-btn {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--yolo-header-btn-text);
+  cursor: pointer;
+  background: var(--yolo-header-btn-bg);
+  border: 1px solid var(--yolo-border-color);
+  border-radius: 50%;
+  transition:
+    color 0.18s ease,
+    border-color 0.18s ease,
+    background-color 0.18s ease,
+    transform 0.18s ease;
 
-  .ant-popover-inner {
-    background-color: #354149;
-
-    .panel-content {
-      color: #e8e8e8;
-
-      .panel-menu__item {
-        display: flex;
-        padding: 8px 16px;
-        transition: background 0.3s;
-        align-items: center;
-        gap: 8px;
-        cursor: pointer;
-
-        &:hover {
-          background-color: #232931;
-        }
-      }
-    }
+  &:hover {
+    color: var(--yolo-accent);
+    border-color: var(--yolo-accent);
+    transform: translateY(-1px);
   }
 }

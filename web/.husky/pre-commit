@@ -1,0 +1,9 @@
+STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACM)
+
+if printf '%s\n' "$STAGED_FILES" | grep -q '^web/'; then
+  (cd web && npx lint-staged)
+fi
+
+if printf '%s\n' "$STAGED_FILES" | grep -q '^serve/'; then
+  (cd serve && npx lint-staged)
+fi

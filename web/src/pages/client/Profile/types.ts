@@ -1,9 +1,12 @@
 export interface userProfileFormValues {
-  username: string;
+  username?: string;
+  bio?: string;
+  githubUrl?: string;
+  giteeUrl?: string;
 }
 
 export interface BaseInfoProps {
-  handleSubmit(values: userProfileFormValues): void;
+  handleSubmit(values: userProfileFormValues): Promise<void> | void;
 }
 
 export interface ChangePasswordFormValues {

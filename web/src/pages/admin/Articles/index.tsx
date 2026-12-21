@@ -2,615 +2,581 @@
  * @Author: yolo
  * @Date: 2025-09-12 10:02:24
  * @LastEditors: yolo
- * @LastEditTime: 2026-05-01 16:30:54
+ * @LastEditTime: 2026-12-19 23:00:00
  * @FilePath: /Blog/web/src/pages/admin/Articles/index.tsx
- * @Description: 文章管理页面
+ * @Description: 文章管理页面（复用 useAdminTable 与 useCrudModal，根治 StrictMode 重复列与重复作者筛选项）
  */
 
-import { useEffect, useState, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, Table, Tooltip, Modal, Tag, message } from 'antd';
-import type { TableColumnsType, TableProps, UploadFile, TablePaginationConfig } from 'antd';
+import { Button, Form, Input, Modal, Radio, Table, Tag, Tooltip, message } from 'antd';
+import type { TableColumnsType, UploadFile } from 'antd';
 import {
+  AuditOutlined,
   DeleteOutlined,
   DownloadOutlined,
-  SendOutlined,
-  EyeOutlined,
   EditOutlined,
+  EyeOutlined,
+  SendOutlined,
   UploadOutlined
 } from '@ant-design/icons';
-import { v4 as uuidv4 } from 'uuid';
 import api from '@/api';
 import { Utils } from '@/utils';
 import { useAppSelector } from '@/store/hooks';
+import { useAdminTable } from '@/hooks/useAdminTable';
+import { useCrudModal } from '@/hooks/useCrudModal';
 import BaseForm from '@/components/DynamicForm/BaseForm';
 import AdvancedForm from '@/components/DynamicForm/AdvancedForm';
 import type {
-  BaseFormItem,
   AdvancedFormItem,
+  BaseFormItem,
   DynamicFormRef
 } from '@/components/DynamicForm/types';
-import ArticleBuilder from './ArticleBuilder';
-import { type RowData } from './types';
 import SmartImage from '@/components/SmartImage';
-
-type TableRowSelection<T extends object = object> = TableProps<T>['rowSelection'];
+import ArticleBuilder from './ArticleBuilder';
+import type { RowData } from './types';
 
 interface DataType {
-  id: number;
+  id: string;
   user: {
-    id: number;
+    id: string;
     username: string;
+    deletedAt?: string | null;
   };
   title: string;
+  summary: string;
   coverImage: string;
   category: {
-    id: number;
+    id: string;
     name: string;
   };
   tags: {
-    id: number;
+    id: string;
     name: string;
   }[];
   viewCount: number;
   favoriteCount: number;
+  status?: number;
+  reviewRemark?: string | null;
   createdAt: string;
 }
 
 interface ImportFormValues {
   title: string;
   summary: string;
-  categoryId: number;
-  tagIds: number[];
+  categoryId: string;
+  tagIds: string[];
   file: UploadFile[];
   image: UploadFile[];
 }
 
 interface SearchFormValues {
-  keyword: string;
-  categoryId: number;
-  tagId: number;
-  publishTimeRange: string[];
+  keyword?: string;
+  categoryId?: string;
+  tagId?: string;
+  status?: number;
+  publishTimeRange?: string[];
   author?: string;
 }
 
-// 文章标签显示颜色
-const tagColor = ['green', 'cyan', 'purple'];
+const ARTICLE_STATUS_META: Record<number, { label: string; color: string }> = {
+  0: { label: '草稿', color: 'default' },
+  1: { label: '已发布', color: 'success' },
+  2: { label: '已归档', color: 'warning' },
+  3: { label: '待审核', color: 'processing' },
+  4: { label: '已驳回', color: 'error' }
+};
+
+interface OptionItem {
+  label: string;
+  value: string;
+}
+
+const TAG_COLORS = ['green', 'cyan', 'purple'];
 
 const Articles = () => {
   const { categoryRoutes } = useAppSelector((state) => state.navigation);
   const { role } = useAppSelector((state) => state.userInfo);
-  // 文章导入表单
-  const [formItems, setFormItems] = useState<BaseFormItem[]>([
-    {
-      label: '标题',
-      name: 'title',
-      type: 'input',
-      required: true,
-      pattern: /^.{4,50}$/,
-      tip: '文章标题长度应在4-50个字符之间!'
-    },
-    {
-      label: '上传',
-      name: 'file',
-      type: 'uploadFile',
-      required: true,
-      accept: '.md',
-      hint: '仅支持Markdown文件（.md）。严禁上传违禁文件。'
-    },
-    {
-      label: '摘要',
-      name: 'summary',
-      type: 'textarea',
-      required: true,
-      pattern: /^.{16,150}$/,
-      tip: '输入长度必须大于等于16字符小于等于150字符',
-      rows: { minRows: 3 },
-      maxLength: 150
-    },
-    {
-      label: '分类',
-      name: 'categoryId',
-      type: 'select',
-      required: true,
-      options: categoryRoutes.map((item) => ({
-        label: item.meta?.title || '未命名',
-        value: item.meta.categoryId
-      }))
-    },
-    {
-      label: '标签',
-      name: 'tagIds',
-      type: 'select',
-      required: true,
-      mode: 'multiple',
-      maxCount: 3,
-      options: []
-    },
-    {
-      label: '封面',
-      name: 'image',
-      type: 'uploadImg',
-      accept: 'image/png,image/jpeg,image/jpg',
-      listType: 'picture-card'
-    }
-  ]);
-  // 文章查询表单
-  const [searchOptions, setSearchOptions] = useState<AdvancedFormItem[]>([
-    {
-      label: '关键词',
-      name: 'keyword',
-      type: 'input',
-      labelCol: 6,
-      wrapperCol: 18,
-      onBlur: (value) => {
-        console.log(value);
-      }
-    },
-    {
-      label: '分类',
-      name: 'categoryId',
-      type: 'select',
-      width: 230,
-      labelCol: 7,
-      wrapperCol: 17,
-      options: categoryRoutes
-        .map((item) => ({
-          label: item.meta?.title || '未命名',
-          value: item.meta.categoryId
-        }))
-        .concat([
-          {
-            label: '未分类',
-            value: 0
-          }
-        ]),
-      onChange: (value) => {
-        searchFormRef.current?.resetForm(['tagId']);
-        if (value) getTags({ categoryId: value as number });
-      }
-    },
-    {
-      label: '标签',
-      name: 'tagId',
-      type: 'select',
-      disabled: true,
-      maxCount: 3,
-      labelCol: 6,
-      wrapperCol: 18,
-      options: []
-    },
-    {
-      label: '发布起止时间',
-      name: 'publishTimeRange',
-      type: 'rangePicker',
-      labelCol: 7,
-      wrapperCol: 17
-    }
-  ]); // 非管理员不显示作者查询条件
-  // 文章批量处理key
-  const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
-  const [pagination, setPagination] = useState({
-    pageNum: 1, // 当前页
-    pageSize: 10, // 每页条数
-    total: 0 // 总条数（后端返回）
-  });
-  // 文章列表数据
-  const [tableDatas, setTableDatas] = useState<DataType[]>([]);
-  // 是否打开文章导入对话框
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  // 当前编辑文章数据
-  const [selectedRowData, setSelectedRowData] = useState<RowData | null>(null);
-  // 文章导入表单对象
+
   const importFormRef = useRef<DynamicFormRef<ImportFormValues>>(null);
-  // 文章查询表单对象
   const searchFormRef = useRef<DynamicFormRef<SearchFormValues>>(null);
-  // 文章列表表头
-  const [columns, setColumns] = useState<TableColumnsType<DataType>>([
-    { title: '标题', dataIndex: 'title', align: 'center' },
-    {
-      title: '封面',
-      dataIndex: 'coverImage',
-      align: 'center',
-      render: (value) =>
-        value ? (
-          <SmartImage src={value} shape="square" width="90px" height="60px" alt="文章封面" />
-        ) : (
-          ''
-        )
+
+  const [allTagOptions, setAllTagOptions] = useState<OptionItem[]>([]);
+  const [categoryTagOptions, setCategoryTagOptions] = useState<OptionItem[]>([]);
+  const [tagFilterDisabled, setTagFilterDisabled] = useState(true);
+
+  const [builderVisible, setBuilderVisible] = useState(false);
+  const [builderIsEdit, setBuilderIsEdit] = useState(false);
+  const [selectedRowData, setSelectedRowData] = useState<RowData | null>(null);
+  const [reviewTarget, setReviewTarget] = useState<DataType | null>(null);
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+  const [reviewForm] = Form.useForm<{ action: 'approve' | 'reject'; remark?: string }>();
+
+  const {
+    open: importModalOpen,
+    submitting: importSubmitting,
+    openCreate: openImportModal,
+    close: closeImportModal,
+    runWithSubmitting: runImportSubmitting
+  } = useCrudModal<null>();
+
+  const fetcher = useCallback(
+    async (values: Partial<SearchFormValues> & { pageNum: number; pageSize: number }) => {
+      const { keyword, categoryId, tagId, author, status, publishTimeRange, pageNum, pageSize } =
+        values;
+      const res = await api.articleApi.getAllArticles({
+        pageNum,
+        pageSize,
+        keyword,
+        categoryId,
+        tagId,
+        author,
+        status,
+        publishTimeRange: publishTimeRange ? publishTimeRange.join() : undefined
+      });
+      return { list: res.data.list, total: res.data.total };
     },
-    {
-      title: '分类',
-      dataIndex: 'category',
-      align: 'center',
-      render: (value) => (value ? value.name : <span style={{ color: '#d6d6d6' }}>未分类</span>)
-    },
-    {
-      title: '标签',
-      dataIndex: 'tags',
-      align: 'center',
-      render: (value) => {
-        return (
-          <div>
-            {value.map((tag: { id: number; name: string }, index: number) => (
-              <Tag color={tagColor[index]} key={tag.id}>
-                {tag.name}
-              </Tag>
-            ))}
-          </div>
-        );
-      }
-    },
-    { title: '浏览量', dataIndex: 'viewCount', align: 'center' },
-    { title: '收藏量', dataIndex: 'favoriteCount', align: 'center' },
-    { title: '发布时间', dataIndex: 'createdAt', align: 'center' },
-    {
-      title: '操作',
-      dataIndex: 'action',
-      align: 'center',
-      fixed: 'right',
-      width: 220,
-      render: (_, record) => (
-        <>
-          <Tooltip placement="bottom" title="查看">
-            <Link to={`/article/${record.id}`} style={{ marginRight: '12px' }}>
-              <Button shape="circle" color="primary" variant="outlined" icon={<EyeOutlined />} />
-            </Link>
-          </Tooltip>
+    []
+  );
 
-          <Tooltip placement="bottom" title="导出">
-            <Button
-              shape="circle"
-              color="primary"
-              variant="outlined"
-              onClick={() => exportArticle('single', [record.id])}
-              icon={<DownloadOutlined />}
-              style={{ marginRight: '12px' }}
-            />
-          </Tooltip>
+  const {
+    dataSource,
+    loading,
+    tablePagination,
+    selectedIds,
+    rowSelection,
+    handleSearch,
+    handleTableChange,
+    reload,
+    clearSelection
+  } = useAdminTable<DataType, SearchFormValues>({ fetcher });
 
-          <Tooltip placement="bottom" title="编辑">
-            <Button
-              shape="circle"
-              color="primary"
-              variant="outlined"
-              onClick={() =>
-                editArticle(
-                  record as DataType & { content: string; summary: string; categoryId: number }
-                )
-              }
-              icon={<EditOutlined />}
-              style={{ marginRight: '12px' }}
-            />
-          </Tooltip>
-
-          <Tooltip placement="bottom" title="删除">
-            <Button
-              shape="circle"
-              onClick={() => deleteArticles([record.id])}
-              danger
-              icon={<DeleteOutlined />}
-            />
-          </Tooltip>
-        </>
-      )
-    }
-  ]);
-  // 是否显示文章发布获文章修改界面
-  const [isShow, setIsShow] = useState(false);
-  // 文章是否是编辑模式。true 编辑模式 false 发布模式
-  const [isEdit, setIsEdit] = useState(false);
-  // 文章导入对话框加载状态
-  const [modalLoading, setModalLoading] = useState(false);
-
+  // 初始化全量标签选项（供导入文章表单使用）
   useEffect(() => {
-    // 超级管理员可按文章作者查询，普通管理员不可见该查询条件只能查自身发布的文章
-    if (role === 1) {
-      setSearchOptions([
-        ...searchOptions,
-        {
-          label: '文章作者',
-          name: 'author',
-          type: 'input',
-          width: 240,
-          labelCol: 8,
-          wrapperCol: 16
-        }
-      ]);
-
-      setColumns([
-        {
-          title: '作者',
-          dataIndex: 'user',
-          align: 'center',
-          render: (value) =>
-            value.deletedAt ? (
-              <div>
-                <span>{value.username}</span>
-                <span style={{ color: 'red' }}>(账号已注销)</span>
-              </div>
-            ) : (
-              value.username
-            )
-        },
-        ...columns
-      ]);
-    }
-    getTags();
-    getArticles({ pageNum: 1, pageSize: 10 });
+    api.tagApi.getTags({ pageNum: 1, pageSize: 100 }).then((res) => {
+      const list = res.data.list || [];
+      setAllTagOptions(list.map((item) => ({ label: item.name, value: item.id })));
+    });
   }, []);
 
-  /**
-   * @description: 获取所有标签或者分类对应文章下的标签
-   * @param {object} params
-   * @return {*}
-   */
-  const getTags = async (params: { categoryId?: number } = {}) => {
-    if (JSON.stringify(params) === '{}') {
-      const res = await api.tagApi.getTags({ pageNum: 1, pageSize: 1000 });
-      const { list = [] } = res.data;
-      const tags = list.map((item) => ({
-        label: item.name,
-        value: item.id
-      }));
+  const loadTagsByCategory = useCallback(async (categoryId: string) => {
+    const res = await api.categoryApi.getTagsByCategory({ categoryId });
+    const list = res.data || [];
+    setCategoryTagOptions(list.map((item) => ({ label: item.name, value: item.id })));
+    setTagFilterDisabled(false);
+  }, []);
 
-      // 获取全部标签
-      setFormItems((prev) =>
-        prev.map((item) => (item.name === 'tagIds' ? { ...item, options: tags } : item))
-      );
-    } else {
-      const res = await api.categoryApi.getTagsByCategory(params as { categoryId: number });
-      const datas = res.data || [];
-      const tags = datas.map((item) => ({
-        label: item.name,
-        value: item.id
-      }));
+  const categoryOptions = useMemo(
+    () =>
+      categoryRoutes.map((item) => ({
+        label: item.meta?.title || '未命名',
+        value: item.meta.categoryId || ''
+      })),
+    [categoryRoutes]
+  );
 
-      // 根据分类获取对应的标签
-      setSearchOptions((prev) =>
-        prev.map((item) =>
-          item.name === 'tagId'
-            ? ({ ...item, options: tags, disabled: false } as typeof item)
-            : item
-        )
-      );
+  const importFormItems = useMemo<BaseFormItem[]>(
+    () => [
+      {
+        label: '标题',
+        name: 'title',
+        type: 'input',
+        required: true,
+        pattern: /^.{4,50}$/,
+        tip: '文章标题长度应在4-50个字符之间!'
+      },
+      {
+        label: '上传',
+        name: 'file',
+        type: 'uploadFile',
+        required: true,
+        accept: '.md',
+        hint: '仅支持Markdown文件（.md）。严禁上传违禁文件。'
+      },
+      {
+        label: '摘要',
+        name: 'summary',
+        type: 'textarea',
+        required: true,
+        pattern: /^.{16,150}$/,
+        tip: '输入长度必须大于等于16字符小于等于150字符',
+        rows: { minRows: 3 },
+        maxLength: 150
+      },
+      {
+        label: '分类',
+        name: 'categoryId',
+        type: 'select',
+        required: true,
+        options: categoryOptions
+      },
+      {
+        label: '标签',
+        name: 'tagIds',
+        type: 'select',
+        required: true,
+        mode: 'multiple',
+        maxCount: 3,
+        options: allTagOptions
+      },
+      {
+        label: '封面（≤ 3MB）',
+        name: 'image',
+        type: 'uploadImg',
+        accept: 'image/png,image/jpeg,image/jpg,image/webp',
+        maxSizeMB: 3,
+        listType: 'picture-card'
+      }
+    ],
+    [categoryOptions, allTagOptions]
+  );
+
+  // 通过 useMemo 按角色派生筛选项，杜绝 React.StrictMode 下重复追加作者字段
+  const searchOptions = useMemo<AdvancedFormItem[]>(() => {
+    const base: AdvancedFormItem[] = [
+      {
+        label: '关键词',
+        name: 'keyword',
+        type: 'input',
+        labelCol: 6,
+        wrapperCol: 18
+      },
+      {
+        label: '分类',
+        name: 'categoryId',
+        type: 'select',
+        width: 230,
+        labelCol: 7,
+        wrapperCol: 17,
+        options: [...categoryOptions, { label: '未分类', value: '0' }],
+        onChange: (value) => {
+          searchFormRef.current?.resetForm(['tagId']);
+          if (value && value !== '0') {
+            void loadTagsByCategory(String(value));
+          } else {
+            setCategoryTagOptions([]);
+            setTagFilterDisabled(true);
+          }
+        }
+      },
+      {
+        label: '标签',
+        name: 'tagId',
+        type: 'select',
+        disabled: tagFilterDisabled,
+        maxCount: 3,
+        labelCol: 6,
+        wrapperCol: 18,
+        options: categoryTagOptions
+      },
+      {
+        label: '审核状态',
+        name: 'status',
+        type: 'select',
+        width: 210,
+        labelCol: 8,
+        wrapperCol: 16,
+        options: [
+          { label: '待审核', value: 3 },
+          { label: '已发布', value: 1 },
+          { label: '已驳回', value: 4 },
+          { label: '草稿', value: 0 },
+          { label: '已归档', value: 2 }
+        ]
+      },
+      {
+        label: '发布起止时间',
+        name: 'publishTimeRange',
+        type: 'rangePicker',
+        labelCol: 7,
+        wrapperCol: 17
+      }
+    ];
+
+    if (role === 1) {
+      base.push({
+        label: '文章作者',
+        name: 'author',
+        type: 'input',
+        width: 240,
+        labelCol: 8,
+        wrapperCol: 16
+      });
     }
-  };
 
-  /**
-   * @description: 表格复选框勾选事件
-   * @param {React} newSelectedRowKeys 复选框勾选行key数组
-   * @return {*}
-   */
-  const onSelectChange = (newSelectedRowKeys: React.Key[]) => {
-    setSelectedRowKeys(newSelectedRowKeys);
-  };
+    return base;
+  }, [categoryOptions, categoryTagOptions, tagFilterDisabled, role, loadTagsByCategory]);
 
-  // 表格行可选择配置
-  const rowSelection: TableRowSelection<DataType> = {
-    selectedRowKeys,
-    fixed: 'left',
-    onChange: onSelectChange
-  };
+  const exportArticle = useCallback(
+    async (type: 'single' | 'batch' | 'all', ids: string[] | null) => {
+      let result = null;
+      if (type === 'single' || type === 'batch') {
+        const targetIds = ids ?? selectedIds;
+        result = await api.articleApi.outputArticles(
+          { ids: targetIds.join() },
+          { responseType: 'blob' }
+        );
+        if (type === 'batch') clearSelection();
+      } else {
+        result = await api.articleApi.outputArticles({}, { responseType: 'blob' });
+      }
 
-  /**
-   * @description: 导出文章
-   * @param {'single' | 'batch' | 'all'} type 文章导出操作类型 single 单篇导出 batch 多篇导出 all 全部导出
-   * @param {number[] | null} ids 文章 id 数组
-   * @return {*}
-   */
-  const exportArticle = async (type: 'single' | 'batch' | 'all', ids: number[] | null) => {
-    let result = null;
-    if (type === 'single' || type === 'batch') {
-      // 单篇文章获多篇文章导出
-      const params = { ids: ids ? ids.join() : (selectedRowKeys as number[]).join() };
-      result = await api.articleApi.outputArticles(params, { responseType: 'blob' });
+      const disposition = result.headers['content-disposition'] as string;
+      const encodedFilename = disposition && disposition.match(/filename=([^;]+)/)?.[1];
+      if (encodedFilename) {
+        Utils.downloadFile(decodeURIComponent(encodedFilename), result.data);
+      }
+    },
+    [selectedIds, clearSelection]
+  );
 
-      // 清空批量已选择的文章
-      if (type === 'batch') setSelectedRowKeys([]);
-    } else {
-      // 导出所有文章
-      result = await api.articleApi.outputArticles({}, { responseType: 'blob' });
-    }
-
-    // 获取 Content-Disposition 头部
-    const disposition = result.headers['content-disposition'] as string;
-    // 获取加密的文件名
-    const encodedFilename = disposition && disposition.match(/filename=([^;]+)/)?.[1];
-    if (encodedFilename) {
-      // 解密文件名
-      const decodedFilename = decodeURIComponent(encodedFilename);
-      // 文件下载
-      Utils.downloadFile(decodedFilename, result.data);
-    }
-  };
-
-  /**
-   * @description: 编辑文章
-   * @param {number} id 文章id
-   * @return {*}
-   */
-  const editArticle = (
-    row: DataType & { content: string; summary: string; categoryId: number }
-  ) => {
-    const { id, title, content, summary, categoryId, tags, coverImage } = row;
-    const uid = uuidv4();
+  // 列表接口已剔除 MEDIUMTEXT content，进入编辑时按需调用后台源文隔离接口拉取原始 Markdown
+  const editArticle = useCallback(async (row: DataType) => {
+    const res = await api.articleApi.getAdminArticleSource(row.id);
+    const detail = res.data;
+    const uid =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : String(Date.now());
     setSelectedRowData({
-      id,
-      title,
-      content,
-      summary,
-      categoryId,
-      tagIds: tags.map((tag) => tag.id),
-      image: coverImage
+      id: detail.id,
+      title: detail.title,
+      content: detail.content,
+      summary: detail.summary ?? row.summary,
+      categoryId: detail.categoryId,
+      tagIds: detail.tags.map((tag) => tag.id),
+      image: row.coverImage
         ? [
             {
-              uid: coverImage.match(/([^/]+)(?=\.[a-zA-Z0-9]+$)/)?.[0] || uid,
-              name: coverImage.match(/([^/]+\.[a-zA-Z0-9]+)$/)?.[0] || uid + '.jpg',
+              uid: row.coverImage.match(/([^/]+)(?=\.[a-zA-Z0-9]+$)/)?.[0] || uid,
+              name: row.coverImage.match(/([^/]+\.[a-zA-Z0-9]+)$/)?.[0] || `${uid}.jpg`,
               status: 'done',
-              url: coverImage
+              url: row.coverImage
             }
           ]
         : []
     });
-    setIsEdit(true);
-    setIsShow(true);
-  };
+    setBuilderIsEdit(true);
+    setBuilderVisible(true);
+  }, []);
 
-  /**
-   * @description: 发布文章
-   * @return {*}
-   */
-  const publishArticle = () => {
-    setSelectedRowData(null);
-    setIsEdit(false);
-    setIsShow(true);
-  };
+  const deleteArticles = useCallback(
+    (ids: string[] | null) => {
+      const targetIds = ids ?? selectedIds;
+      if (!targetIds.length) return;
 
-  /**
-   * @description: 删除文章
-   * @param {number} ids 文章 id 数组
-   * @return {*}
-   */
-  const deleteArticles = async (ids: number[] | null) => {
-    Modal.confirm({
-      title: '系统提示',
-      content: '您确定要删除该文章吗?',
-      okText: '确认',
-      cancelText: '取消',
-      async onOk() {
-        const params = { ids: ids ? ids : (selectedRowKeys as number[]) };
-        const res = await api.articleApi.deleteArticles(params);
-        message.success(res.message);
-        // 清空已选择的文章
-        setSelectedRowKeys([]);
-        // 重新获取文章列表
-        getArticles({ pageNum: 1, pageSize: pagination.pageSize });
+      Modal.confirm({
+        title: '系统提示',
+        content: '您确定要删除该文章吗?',
+        okText: '确认',
+        cancelText: '取消',
+        async onOk() {
+          const res = await api.articleApi.deleteArticles({ ids: targetIds });
+          message.success(res.message);
+          clearSelection();
+          reload(true);
+        }
+      });
+    },
+    [selectedIds, clearSelection, reload]
+  );
+
+  // 通过 useMemo 按角色派生列定义，杜绝 React.StrictMode 下重复追加作者列
+  const columns = useMemo<TableColumnsType<DataType>>(() => {
+    const cols: TableColumnsType<DataType> = [
+      { title: '标题', dataIndex: 'title', align: 'center' },
+      {
+        title: '封面',
+        dataIndex: 'coverImage',
+        align: 'center',
+        render: (value: string) =>
+          value ? (
+            <SmartImage src={value} shape="square" width="90px" height="60px" alt="文章封面" />
+          ) : (
+            ''
+          )
       },
-      onCancel() {}
-    });
+      {
+        title: '分类',
+        dataIndex: 'category',
+        align: 'center',
+        render: (value?: { id: string; name: string }) =>
+          value ? value.name : <span style={{ color: '#d6d6d6' }}>未分类</span>
+      },
+      {
+        title: '标签',
+        dataIndex: 'tags',
+        align: 'center',
+        render: (value: { id: string; name: string }[]) => (
+          <div>
+            {value.map((tag, index) => (
+              <Tag color={TAG_COLORS[index % TAG_COLORS.length]} key={tag.id}>
+                {tag.name}
+              </Tag>
+            ))}
+          </div>
+        )
+      },
+      { title: '浏览量', dataIndex: 'viewCount', align: 'center' },
+      { title: '收藏量', dataIndex: 'favoriteCount', align: 'center' },
+      {
+        title: '状态',
+        dataIndex: 'status',
+        align: 'center',
+        width: 110,
+        render: (status: number | undefined, record: DataType) => {
+          const meta = ARTICLE_STATUS_META[status ?? 1] || ARTICLE_STATUS_META[1]!;
+          const tag = (
+            <Tag color={meta.color} style={{ marginInlineEnd: 0 }}>
+              {meta.label}
+            </Tag>
+          );
+          if ((status === 4 || status === 1) && record.reviewRemark) {
+            return (
+              <Tooltip title={`${status === 4 ? '驳回原因' : '审核备注'}：${record.reviewRemark}`}>
+                {tag}
+              </Tooltip>
+            );
+          }
+          return tag;
+        }
+      },
+      { title: '发布时间', dataIndex: 'createdAt', align: 'center' },
+      {
+        title: '操作',
+        dataIndex: 'action',
+        align: 'center',
+        fixed: 'right',
+        width: role === 1 ? 260 : 220,
+        render: (_, record) => (
+          <>
+            <Tooltip placement="bottom" title="查看">
+              <Link to={`/article/${record.id}`} style={{ marginRight: '10px' }}>
+                <Button shape="circle" color="primary" variant="outlined" icon={<EyeOutlined />} />
+              </Link>
+            </Tooltip>
+
+            {role === 1 && (record.status === 3 || record.status === 4) && (
+              <Tooltip placement="bottom" title="审核文章">
+                <Button
+                  shape="circle"
+                  type="primary"
+                  onClick={() => {
+                    setReviewTarget(record);
+                    reviewForm.setFieldsValue({
+                      action: 'approve',
+                      remark: record.reviewRemark || ''
+                    });
+                  }}
+                  icon={<AuditOutlined />}
+                  style={{ marginRight: '10px' }}
+                />
+              </Tooltip>
+            )}
+
+            <Tooltip placement="bottom" title="导出">
+              <Button
+                shape="circle"
+                color="primary"
+                variant="outlined"
+                onClick={() => void exportArticle('single', [record.id])}
+                icon={<DownloadOutlined />}
+                style={{ marginRight: '10px' }}
+              />
+            </Tooltip>
+
+            <Tooltip placement="bottom" title="编辑">
+              <Button
+                shape="circle"
+                color="primary"
+                variant="outlined"
+                onClick={() => void editArticle(record)}
+                icon={<EditOutlined />}
+                style={{ marginRight: '10px' }}
+              />
+            </Tooltip>
+
+            <Tooltip placement="bottom" title="删除">
+              <Button
+                shape="circle"
+                onClick={() => deleteArticles([record.id])}
+                danger
+                icon={<DeleteOutlined />}
+              />
+            </Tooltip>
+          </>
+        )
+      }
+    ];
+
+    if (role === 1) {
+      cols.unshift({
+        title: '作者',
+        dataIndex: 'user',
+        align: 'center',
+        render: (value?: DataType['user']) =>
+          value?.deletedAt ? (
+            <div>
+              <span>{value.username}</span>
+              <span style={{ color: 'red' }}>(账号已注销)</span>
+            </div>
+          ) : (
+            value?.username || '匿名'
+          )
+      });
+    }
+
+    return cols;
+  }, [role, exportArticle, editArticle, deleteArticles, reviewForm]);
+
+  const openPublishBuilder = () => {
+    setSelectedRowData(null);
+    setBuilderIsEdit(false);
+    setBuilderVisible(true);
   };
 
-  /**
-   * @description: 文章导入
-   * @return {*}
-   */
+  const closeBuilder = (isRefresh?: boolean) => {
+    setBuilderVisible(false);
+    if (isRefresh) {
+      reload();
+    }
+  };
+
   const handleImport = () => {
-    importFormRef
-      .current!.validateForm()
+    importFormRef.current
+      ?.validateForm()
       .then(async (values) => {
         const { title, summary, categoryId, tagIds, file, image } = values;
         const formData = new FormData();
         formData.append('title', title!);
         formData.append('summary', summary!);
-        formData.append('categoryId', categoryId!.toString());
+        formData.append('categoryId', String(categoryId));
         formData.append('tagIds', JSON.stringify(tagIds));
-        formData.append('file', file![0].originFileObj!);
-        if (image && image.length) formData.append('image', image[0].originFileObj!);
-        setModalLoading(true);
-        try {
+        const mdFile = file?.[0]?.originFileObj;
+        if (mdFile) formData.append('file', mdFile);
+        const coverFile = image?.[0]?.originFileObj;
+        if (coverFile) {
+          if (coverFile.size > 3 * 1024 * 1024) {
+            message.warning('文章封面图片大小不能超过 3MB');
+            return;
+          }
+          formData.append('image', coverFile);
+        }
+
+        await runImportSubmitting(async () => {
           const res = await api.articleApi.uploadArticle(formData);
           message.success(res.message);
-          setModalLoading(false);
-          setIsModalOpen(false);
-          // 重新获取文章列表
-          getArticles({ pageNum: 1, pageSize: pagination.pageSize });
-        } catch {
-          setModalLoading(false);
-        }
+          closeImportModal();
+          reload(true);
+        });
       })
       .catch(() => {
-        importFormRef.current!.scrollToFirstError();
+        importFormRef.current?.scrollToFirstError();
       });
-  };
-
-  /**
-   * @description: 调取文章分页查询接口
-   * @param {*} params 参数报文
-   * @return {*}
-   */
-  const getArticles = async (
-    values: Partial<SearchFormValues & { pageNum: number; pageSize: number }>
-  ) => {
-    const {
-      keyword,
-      categoryId,
-      tagId,
-      author,
-      publishTimeRange,
-      pageNum = 1,
-      pageSize = 10
-    } = values;
-    const params = {
-      pageNum,
-      pageSize,
-      keyword,
-      categoryId,
-      tagId,
-      author,
-      publishTimeRange: publishTimeRange ? publishTimeRange.join() : publishTimeRange
-    };
-    const res = await api.articleApi.getAllArticles(params);
-    const { list, total } = res.data;
-    if (total > 0 && !list.length) {
-      getArticles({
-        keyword,
-        categoryId,
-        tagId,
-        author,
-        publishTimeRange,
-        pageNum: 1,
-        pageSize
-      });
-      return;
-    }
-    setPagination({ pageNum, pageSize, total });
-    setTableDatas(list);
-  };
-
-  /**
-   * @description: 文章查询
-   * @param {SearchFormValues} values
-   * @return {*}
-   */
-  const handleSearch = (values: SearchFormValues) => {
-    getArticles({ ...values, pageNum: pagination.pageNum, pageSize: pagination.pageSize });
-  };
-
-  /**
-   * @description: 分页、排序、筛选变化时触发
-   * @param {TablePaginationConfig} value
-   * @return {*}
-   */
-  const handlePaginationChange = (value: TablePaginationConfig) => {
-    const { current: pageNum = 1, pageSize = 10, total = 0 } = value;
-    setPagination({
-      pageNum,
-      pageSize,
-      total
-    });
-
-    searchFormRef.current?.validateForm().then((values) => {
-      getArticles({ ...values, pageNum, pageSize });
-    });
-  };
-
-  /**
-   * @description: 关闭文章发布/编辑界面
-   * @return {*}
-   */
-  const closeBuilder = (isRefresh?: boolean) => {
-    setIsShow(false);
-    if (isRefresh) {
-      searchFormRef.current?.validateForm().then((values) => {
-        getArticles({ ...values, pageNum: pagination.pageNum, pageSize: pagination.pageSize });
-      });
-    }
   };
 
   return (
     <div className="article-manage-container">
-      {/* 查询表单 */}
       <AdvancedForm<SearchFormValues>
         formItems={searchOptions}
         handleSubmit={handleSearch}
@@ -623,7 +589,7 @@ const Articles = () => {
           <Button
             type="primary"
             icon={<SendOutlined rotate={-45} style={{ verticalAlign: 'unset' }} />}
-            onClick={publishArticle}
+            onClick={openPublishBuilder}
           >
             文章发布
           </Button>
@@ -631,7 +597,7 @@ const Articles = () => {
           <Button
             type="primary"
             icon={<DownloadOutlined />}
-            onClick={() => exportArticle('all', null)}
+            onClick={() => void exportArticle('all', null)}
           >
             全部导出
           </Button>
@@ -639,8 +605,8 @@ const Articles = () => {
           <Button
             type="primary"
             icon={<DownloadOutlined />}
-            disabled={selectedRowKeys.length ? false : true}
-            onClick={() => exportArticle('batch', null)}
+            disabled={!selectedIds.length}
+            onClick={() => void exportArticle('batch', null)}
           >
             批量导出
           </Button>
@@ -648,13 +614,13 @@ const Articles = () => {
           <Button
             danger
             icon={<DeleteOutlined />}
-            disabled={selectedRowKeys.length ? false : true}
+            disabled={!selectedIds.length}
             onClick={() => deleteArticles(null)}
           >
             批量删除
           </Button>
 
-          <Button onClick={() => setIsModalOpen(true)} icon={<UploadOutlined />}>
+          <Button onClick={openImportModal} icon={<UploadOutlined />}>
             文章导入
           </Button>
         </div>
@@ -663,42 +629,94 @@ const Articles = () => {
           rowKey="id"
           rowSelection={rowSelection}
           columns={columns}
-          dataSource={tableDatas}
+          dataSource={dataSource}
+          loading={loading}
           scroll={{ x: 'max-content' }}
-          pagination={{
-            current: pagination.pageNum,
-            pageSize: pagination.pageSize,
-            total: pagination.total,
-            showSizeChanger: true, // 是否可切换 pageSize
-            showQuickJumper: true, // 是否可快速跳页
-            showTotal: (total) => `共 ${total} 条`
-          }}
-          onChange={handlePaginationChange}
+          pagination={tablePagination}
+          onChange={handleTableChange}
         />
       </div>
 
-      {isShow && (
-        <ArticleBuilder
-          isEdit={isEdit}
-          rowData={selectedRowData}
-          cancel={(isRefresh) => closeBuilder(isRefresh)}
-        />
+      {builderVisible && (
+        <ArticleBuilder isEdit={builderIsEdit} rowData={selectedRowData} cancel={closeBuilder} />
       )}
 
       <Modal
-        title="文章导入"
-        width="580px"
-        maskClosable={false}
-        open={isModalOpen}
-        onOk={handleImport}
-        onCancel={() => setIsModalOpen(false)}
-        confirmLoading={modalLoading}
+        title={reviewTarget ? `审核文章 - ${reviewTarget.title}` : '审核文章'}
+        open={Boolean(reviewTarget)}
+        confirmLoading={reviewSubmitting}
+        onCancel={() => setReviewTarget(null)}
+        onOk={async () => {
+          if (!reviewTarget) return;
+          const values = await reviewForm.validateFields();
+          setReviewSubmitting(true);
+          try {
+            const res = await api.articleApi.reviewArticle(reviewTarget.id, {
+              action: values.action,
+              remark: values.remark?.trim() || undefined
+            });
+            message.success(res.message);
+            setReviewTarget(null);
+            reload();
+          } finally {
+            setReviewSubmitting(false);
+          }
+        }}
         destroyOnHidden
       >
-        {/* 文章导入表单 */}
+        <Form form={reviewForm} layout="vertical">
+          <Form.Item name="action" label="审核结论" rules={[{ required: true }]}>
+            <Radio.Group>
+              <Radio value="approve">审核通过（正式发布至前台）</Radio>
+              <Radio value="reject">驳回修改（退回作者）</Radio>
+            </Radio.Group>
+          </Form.Item>
+          <Form.Item noStyle shouldUpdate={(prev, cur) => prev.action !== cur.action}>
+            {({ getFieldValue }) => {
+              const isReject = getFieldValue('action') === 'reject';
+              return (
+                <Form.Item
+                  name="remark"
+                  label={isReject ? '驳回原因（必填，将通过站内信通知作者）' : '审核备注（可选）'}
+                  rules={
+                    isReject
+                      ? [
+                          { required: true, message: '请填写驳回原因' },
+                          { min: 2, message: '驳回原因至少 2 个字符' }
+                        ]
+                      : []
+                  }
+                >
+                  <Input.TextArea
+                    rows={3}
+                    maxLength={500}
+                    showCount
+                    placeholder={
+                      isReject
+                        ? '请说明驳回原因与修改建议...'
+                        : '可选：给作者留一句审核通过鼓励或备注'
+                    }
+                  />
+                </Form.Item>
+              );
+            }}
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        title="文章导入"
+        width="min(580px, calc(100vw - 24px))"
+        maskClosable={false}
+        open={importModalOpen}
+        onOk={handleImport}
+        onCancel={closeImportModal}
+        confirmLoading={importSubmitting}
+        destroyOnHidden
+      >
         <BaseForm
-          layout={'horizontal'}
-          formItems={formItems}
+          layout="horizontal"
+          formItems={importFormItems}
           labelCol={5}
           wrapperCol={19}
           showFooter={false}

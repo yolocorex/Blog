@@ -1,0 +1,52 @@
+@use '../../../assets/styles/mixins.scss' as mixins;
+
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.card {
+  @include mixins.respond-mobile {
+    padding: 0.75rem;
+  }
+
+  padding: 1rem;
+  background-color: var(--yolo-card-bg);
+  border-radius: 0.5rem;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.toolbarLeft {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  align-items: center;
+}
+
+.filterControl {
+  @include mixins.respond-mobile {
+    width: 100%;
+  }
+
+  width: 160px;
+  max-width: 100%;
+}
+
+.searchInput {
+  @include mixins.respond-mobile {
+    width: 100%;
+  }
+
+  width: 220px;
+  max-width: 100%;
+}

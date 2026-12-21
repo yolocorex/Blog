@@ -2,9 +2,9 @@
  * @Author: yolo
  * @Date: 2025-09-08 15:51:21
  * @LastEditors: yolo
- * @LastEditTime: 2026-04-27 05:37:17
+ * @LastEditTime: 2026-12-19 22:22:00
  * @FilePath: /Blog/web/src/api/http/index.ts
- * @Description: 对外统一导出方法。axios 封装包含：自动添加 token、更新 token、取消不必要的请求、缓存接口请求、页面 loading
+ * @Description: HTTP 客户端入口（内存 AccessToken 注入、并发 401 单飞刷新重放、304 放行与全局 Loading）
  */
 
 import axios from 'axios';
@@ -14,16 +14,24 @@ import { message } from 'antd';
 import type { MyAxiosRequestConfig } from './types';
 import { store } from '@/store';
 import { startLoading, stopLoading } from '@/store/modules/loading';
-import createService from './request';
+import { resetUser } from '@/store/modules/user';
 import { config } from '@/config';
+import { broadcastAuthLogout } from '@/utils/authBroadcast';
+import createService from './request';
+import { getAccessToken, clearAccessToken } from './tokenStore';
+import { refreshAccessToken } from './refresh';
+import { cancelRequest } from './cancel';
+import { cacheRequest } from './cache';
 
-/* 创建 axios 实例 */
+/** 创建共享 Axios 实例（放行 304 协商缓存，默认携带 HttpOnly Cookie） */
 export const httpInstance: AxiosInstance = axios.create({
   baseURL: config.AXIOS_BASE_URL,
-  timeout: config.AXIOS_TIMEOUT
+  timeout: config.AXIOS_TIMEOUT,
+  withCredentials: true,
+  validateStatus: (status) => (status >= 200 && status < 300) || status === 304
 });
 
-// 接口异常响应 code 以及异常原因
+/** HTTP 状态码中文异常映射表 */
 const httpExceptionCode: Record<number, string> = {
   400: '请求参数错误，请检查输入(400)',
   401: '用户未登录或登录状态失效，请重新登录(401)',
@@ -31,7 +39,9 @@ const httpExceptionCode: Record<number, string> = {
   404: '请求的资源不存在(404)',
   405: '请求方法不被允许，请联系管理员(405)',
   408: '请求超时，请重试(408)',
+  409: '数据冲突，请检查后重试(409)',
   413: '上传内容过大，请检查文件大小或参数(413)',
+  422: '请求无法处理，请检查输入(422)',
   429: '操作过于频繁，请稍后再试(429)',
   500: '服务器开小差了，请稍后再试(500)',
   502: '网关异常，请稍后重试(502)',
@@ -40,23 +50,51 @@ const httpExceptionCode: Record<number, string> = {
   505: '请求协议不被支持，请联系管理员(505)'
 };
 
-// 防抖标识
+/** 401 会话过期防抖锁，防止并发请求重复触发登出与弹窗 */
 let isHandling401 = false;
 
-// 请求拦截
+/**
+ * 统一清理失效会话并通知其他标签页同步退出
+ *
+ * @param msg 展示给用户的失效文案
+ */
+function handleSessionExpired(msg: string): void {
+  if (isHandling401) return;
+  isHandling401 = true;
+
+  clearAccessToken();
+  cacheRequest.clearAllCache();
+  cancelRequest.cancelAllRequests();
+  broadcastAuthLogout('sessionExpired');
+  store.dispatch(resetUser());
+
+  try {
+    sessionStorage.setItem('GLOBAL_MESSAGE', msg);
+  } catch {
+    // 隐私模式降级忽略
+  }
+
+  window.location.replace('/');
+
+  setTimeout(() => {
+    isHandling401 = false;
+  }, 3000);
+}
+
+// 请求拦截器：控制全局 Loading 并从内存 tokenStore 注入 Bearer AccessToken
 httpInstance.interceptors.request.use(
   (
-    config: InternalAxiosRequestConfig & { ignoreLoading?: boolean }
-  ): InternalAxiosRequestConfig & { ignoreLoading?: boolean } => {
-    // 如果 config.ignoreLoading 为 true，则不触发全局 loading
-    if (!config.ignoreLoading) {
+    reqConfig: InternalAxiosRequestConfig & MyAxiosRequestConfig
+  ): InternalAxiosRequestConfig & MyAxiosRequestConfig => {
+    if (!reqConfig.ignoreLoading) {
       store.dispatch(startLoading());
     }
 
-    // 携带 token 请求头
-    const token = localStorage.getItem('token');
-    if (token) config.headers['Authorization'] = `Bearer ${token}`;
-    return config;
+    const token = getAccessToken();
+    if (token) {
+      reqConfig.headers['Authorization'] = `Bearer ${token}`;
+    }
+    return reqConfig;
   },
   (error: AxiosError): Promise<never> => {
     store.dispatch(stopLoading());
@@ -64,7 +102,7 @@ httpInstance.interceptors.request.use(
   }
 );
 
-// 响应拦截
+// 响应拦截器：结束 Loading，拦截 401 执行单飞刷新与自动重放
 httpInstance.interceptors.response.use(
   (
     response: AxiosResponse & { config: MyAxiosRequestConfig }
@@ -72,60 +110,66 @@ httpInstance.interceptors.response.use(
     if (!response.config.ignoreLoading) {
       store.dispatch(stopLoading());
     }
-
-    // 接口可能会返回新的 token，更新本地存储的 token
-    const token = response.headers['x-access-token'];
-    if (token) localStorage.setItem('token', token);
     return response;
   },
-  (error: AxiosError): Promise<never> => {
-    if (error.config && !(error.config as MyAxiosRequestConfig).ignoreLoading) {
+  async (error: unknown): Promise<unknown> => {
+    const axiosError = error as AxiosError<{ message?: string }>;
+    const originalConfig = axiosError?.config as
+      | (InternalAxiosRequestConfig & MyAxiosRequestConfig)
+      | undefined;
+
+    if (originalConfig && !originalConfig.ignoreLoading) {
       store.dispatch(stopLoading());
     }
 
-    // 判断请求是否被终止
+    // 主动取消的请求静默透传，不弹错误提示
     if (axios.isCancel(error)) {
-      // 请求被终止，静默处理，不提示错误
       return Promise.reject({ canceled: true });
     }
 
-    // 处理请求失败
-    if ((error as AxiosError).response) {
-      const status = (error as AxiosError).response?.status;
-      if (status && httpExceptionCode[status]) {
-        if (status === 401 && !isHandling401) {
-          // ✅ 防抖处理，避免多个 401 错误同时弹出
-          isHandling401 = true;
+    const status = axiosError.response?.status;
 
-          // 清除 token 登录状态
-          localStorage.removeItem('token');
+    // 401 统一进入单飞刷新与原请求重放闭环（认证类接口通过 skipAuthRefresh 跳过防递归）
+    if (
+      status === 401 &&
+      originalConfig &&
+      !originalConfig.skipAuthRefresh &&
+      !originalConfig._retried
+    ) {
+      originalConfig._retried = true;
+      const nextToken = await refreshAccessToken();
 
-          // ✅ 触发全局事件，显示消息
-          sessionStorage.setItem('GLOBAL_MESSAGE', httpExceptionCode[status]);
-
-          // ✅ 强制回到首页（SPA 跳转）
-          window.location.replace('/');
-
-          // 标记 401 处理完成
-          setTimeout(() => {
-            isHandling401 = false;
-          }, 3000); // 3秒后重置防抖标志
-        } else {
-          message.error(httpExceptionCode[status]);
-        }
-      } else {
-        message.error('请求错误' + `(${status})`);
+      if (nextToken) {
+        originalConfig.headers = originalConfig.headers || {};
+        originalConfig.headers['Authorization'] = `Bearer ${nextToken}`;
+        return httpInstance.request(originalConfig);
       }
-    } else {
-      const { message: msg } = error;
-      if (msg) {
-        message.error(msg);
-      } else {
-        message.error('请求错误');
-      }
+
+      const expiredMsg =
+        axiosError.response?.data?.message || httpExceptionCode[401] || '登录状态已失效';
+      handleSessionExpired(expiredMsg);
+      return Promise.reject(axiosError);
     }
 
-    return Promise.reject(error);
+    if (status === 401) {
+      // 已触发过刷新仍 401 或并发重复 401，不再落入 else 重复弹错
+      if (!originalConfig?.skipAuthRefresh) {
+        const expiredMsg =
+          axiosError.response?.data?.message || httpExceptionCode[401] || '登录状态已失效';
+        handleSessionExpired(expiredMsg);
+      }
+      return Promise.reject(axiosError);
+    }
+
+    if (status) {
+      const serverMsg = axiosError.response?.data?.message;
+      const tip = serverMsg || httpExceptionCode[status] || `请求错误(${status})`;
+      message.error(tip);
+    } else {
+      message.error(axiosError.message || '请求错误');
+    }
+
+    return Promise.reject(axiosError);
   }
 );
 
@@ -138,4 +182,7 @@ export const http = {
 };
 
 export * from './cancel';
+export * from './cache';
+export * from './tokenStore';
+export * from './refresh';
 export * from './useAutoCancelRequests';

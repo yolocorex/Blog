@@ -13,29 +13,24 @@ import FilterBar from './FilterBar';
 import PreviewList from './PreviewList';
 
 const ArticleExplorer = ({ slug }: { slug: string }) => {
-  console.log('分类查询', slug);
   const [sort, setSort] = useState<'new' | 'hot'>('new');
-  const [tagId, setTagId] = useState<number>(0);
+  const [tagId, setTagId] = useState<string>('');
   const { categoryRoutes } = useAppSelector((state) => state.navigation);
+
+  const categoryId = slug
+    ? (categoryRoutes.find((route) => route.name === slug)?.meta.categoryId ?? '')
+    : '';
 
   return (
     <>
       <FilterBar
-        categoryId={
-          slug ? categoryRoutes.filter((route) => route.name === slug)[0].meta.categoryId! : 0
-        }
+        categoryId={categoryId}
         sort={sort}
         tagId={tagId}
         handleSort={(type: 'new' | 'hot') => setSort(type)}
-        handleTagChange={(tagId: number) => setTagId(tagId)}
+        handleTagChange={(nextTagId: string) => setTagId(nextTagId)}
       />
-      <PreviewList
-        categoryId={
-          slug ? categoryRoutes.filter((route) => route.name === slug)[0].meta.categoryId! : 0
-        }
-        sort={sort}
-        tagId={tagId}
-      />
+      <PreviewList categoryId={categoryId} sort={sort} tagId={tagId} />
     </>
   );
 };

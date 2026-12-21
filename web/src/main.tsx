@@ -1,7 +1,6 @@
 // import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Provider } from 'react-redux';
-import 'intersection-observer';
 
 import store from '@/store';
 import '@/assets/styles/global.scss';

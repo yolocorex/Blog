@@ -1,11 +1,11 @@
-import type { ArticleSearchResult } from '@/types/app/common';
+import type { EntityId, ArticleSearchResult } from '@/types/app/common';
 
 export interface GetFavoriteArticles {
   Request: {
-    categoryId?: number; // 文章分类 ID
-    lastId?: number; // 用于滚动分页的最后一条文章 ID
-    lastSortValue?: number; // 用于滚动分页的最后一条文章的排序值
-    limit?: number; // 本次请求获取的文章数量
+    categoryId?: EntityId; // 文章分类雪花 ID
+    lastId?: EntityId; // 游标最后一条收藏记录 ID
+    lastSortValue?: number | string; // 游标最后一条排序值
+    limit?: number; // 单次加载条数
   };
   Response: {
     list: { article: ArticleSearchResult['list'][number] }[];
@@ -16,7 +16,8 @@ export interface GetFavoriteArticles {
 
 export interface GetCategoriesByFavorite {
   Response: {
-    id: number;
+    id: EntityId;
     name: string;
+    articleCount?: number;
   }[];
 }

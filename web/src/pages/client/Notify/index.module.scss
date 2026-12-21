@@ -1,0 +1,495 @@
+.shell {
+  display: flex;
+  width: 100%;
+  height: calc(100dvh - 116px);
+  min-height: 580px;
+  max-height: 920px;
+  overflow: hidden;
+  background: var(--yolo-card-bg);
+  border: 1px solid var(--yolo-border-color);
+  border-radius: var(--yolo-radius-xl);
+  box-shadow: var(--yolo-card-shadow);
+}
+
+/* ======================== 左侧 macOS 导航栏 ======================== */
+.navRail {
+  display: flex;
+  flex: 0 0 228px;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 1.25rem 0.875rem;
+  background: var(--yolo-sidebar-bg);
+  border-inline-end: 1px solid var(--yolo-border-color);
+}
+
+.railHeader {
+  padding: 0 0.5rem 1rem;
+}
+
+.railTitle {
+  margin: 0;
+  font-size: 1.1875rem;
+  font-weight: 700;
+  color: var(--yolo-text);
+  letter-spacing: -0.02em;
+}
+
+.railSub {
+  margin-top: 4px;
+  font-size: 0.75rem;
+  color: var(--yolo-text-secondary);
+}
+
+.navList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.navItem {
+  display: flex;
+  gap: 0.625rem;
+  align-items: center;
+  width: 100%;
+  padding: 0.6875rem 0.875rem;
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--yolo-sidebar-nav-text);
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: 11px;
+  transition:
+    background-color 0.18s ease,
+    color 0.18s ease;
+
+  &:hover {
+    color: var(--yolo-text);
+    background: var(--yolo-sidebar-nav-bg);
+  }
+}
+
+.navItemActive {
+  font-weight: 600;
+  color: var(--yolo-accent);
+  background: var(--yolo-accent-soft);
+
+  &:hover {
+    color: var(--yolo-accent);
+    background: var(--yolo-accent-soft);
+  }
+}
+
+.navBadge {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  margin-left: auto;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 20px;
+  color: #fff;
+  text-align: center;
+  background: var(--yolo-danger);
+  border-radius: 999px;
+}
+
+.statusCard {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.625rem 0.75rem;
+  margin-top: 1rem;
+  font-size: 0.75rem;
+  color: var(--yolo-text-secondary);
+  background: var(--yolo-card-bg);
+  border: 1px solid var(--yolo-border-color);
+  border-radius: 10px;
+}
+
+.statusDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.statusOnline {
+  background: #34c759;
+  box-shadow: 0 0 0 3px rgb(52 199 89 / 20%);
+}
+
+.statusFallback {
+  background: #ff9500;
+  box-shadow: 0 0 0 3px rgb(255 149 0 / 20%);
+}
+
+/* ======================== 移动端顶部分段切换 ======================== */
+.mobileNavBar {
+  display: none;
+  padding: 0.75rem;
+  background: var(--yolo-sidebar-bg);
+  border-bottom: 1px solid var(--yolo-border-color);
+}
+
+/* ======================== 右侧主工作区 ======================== */
+.workspace {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--yolo-card-bg);
+}
+
+.workspaceHeader {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 1.375rem;
+  border-bottom: 1px solid var(--yolo-border-color);
+}
+
+.workspaceTitle {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--yolo-text);
+}
+
+.workspaceBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 1rem 1.375rem 1.25rem;
+  overflow-y: auto;
+}
+
+/* ======================== 互动通知与公告列表 ======================== */
+.noticeList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.noticeCard {
+  position: relative;
+  display: flex;
+  gap: 0.875rem;
+  align-items: flex-start;
+  padding: 0.9375rem 1.125rem 0.9375rem 1.625rem;
+  cursor: pointer;
+  background: var(--yolo-bg);
+  border: 1px solid var(--yolo-border-color);
+  border-radius: 13px;
+  transition:
+    border-color 0.18s ease,
+    background-color 0.18s ease,
+    transform 0.18s ease;
+
+  &:hover {
+    background: var(--yolo-card-bg-hover);
+    border-color: var(--yolo-accent);
+  }
+}
+
+.noticeUnread {
+  background: var(--yolo-accent-soft);
+  border-color: rgb(0 122 255 / 26%);
+}
+
+.unreadDot {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  width: 7px;
+  height: 7px;
+  pointer-events: none;
+  background: var(--yolo-accent);
+  border-radius: 50%;
+  transform: translateY(-50%);
+}
+
+.noticeBody {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.noticeHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.3125rem;
+}
+
+.noticeTitle {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--yolo-text);
+}
+
+.noticeTime {
+  margin-left: auto;
+  font-size: 0.75rem;
+  color: var(--yolo-text-secondary);
+}
+
+.noticeDesc {
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--yolo-text-secondary);
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+}
+
+.deleteBtn {
+  opacity: 0.55;
+  transition: opacity 0.16s ease;
+
+  &:hover {
+    opacity: 1;
+  }
+}
+
+/* ======================== iMessage 风格一对一私聊 ======================== */
+.dmShell {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.dmConvPane {
+  display: flex;
+  flex: 0 0 264px;
+  flex-direction: column;
+  overflow-y: auto;
+  background: var(--yolo-sidebar-bg);
+  border-inline-end: 1px solid var(--yolo-border-color);
+}
+
+.dmConvHeader {
+  padding: 0.875rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--yolo-text-secondary);
+  border-bottom: 1px solid var(--yolo-border-color);
+}
+
+.dmConvItem {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.8125rem 1rem;
+  cursor: pointer;
+  border-bottom: 1px solid var(--yolo-border-color);
+  transition: background-color 0.16s ease;
+
+  &:hover {
+    background: var(--yolo-sidebar-nav-bg);
+  }
+}
+
+.dmConvActive {
+  background: var(--yolo-accent-soft);
+}
+
+.dmConvMeta {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.dmConvTop {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 2px;
+}
+
+.dmConvName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--yolo-text);
+  white-space: nowrap;
+}
+
+.dmConvTime {
+  flex: 0 0 auto;
+  font-size: 0.7rem;
+  color: var(--yolo-text-secondary);
+}
+
+.dmConvPreview {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.75rem;
+  color: var(--yolo-text-secondary);
+  white-space: nowrap;
+}
+
+.dmChatPane {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--yolo-card-bg);
+}
+
+.dmChatHeader {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 0.625rem;
+  align-items: center;
+  padding: 0.875rem 1.25rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--yolo-text);
+  border-bottom: 1px solid var(--yolo-border-color);
+}
+
+.dmMessageViewport {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--yolo-bg);
+}
+
+.dmMessageList {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.875rem;
+  min-height: 0;
+  padding: 1.125rem 1.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--yolo-bg);
+}
+
+.dmBubbleRow {
+  display: flex;
+  gap: 0.625rem;
+  align-items: flex-end;
+}
+
+.dmBubbleRowSelf {
+  flex-direction: row-reverse;
+}
+
+.dmBubbleCol {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-width: 72%;
+}
+
+.dmBubbleColSelf {
+  align-items: flex-end;
+}
+
+.dmBubble {
+  padding: 0.5625rem 0.875rem;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--yolo-text);
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+  background: var(--yolo-card-bg);
+  border: 1px solid var(--yolo-border-color);
+  border-radius: 16px 16px 16px 4px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
+}
+
+.dmBubbleSelf {
+  color: #fff;
+  background: var(--yolo-accent);
+  border-color: var(--yolo-accent);
+  border-radius: 16px 16px 4px;
+}
+
+.dmMsgTime {
+  padding: 0 4px;
+  font-size: 0.6875rem;
+  color: var(--yolo-text-secondary);
+}
+
+.dmComposer {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 0.625rem;
+  align-items: flex-end;
+  padding: 0.875rem 1.25rem;
+  background: var(--yolo-card-bg);
+  border-top: 1px solid var(--yolo-border-color);
+}
+
+.emptyCenter {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 320px;
+}
+
+.paginationWrap {
+  display: flex;
+  justify-content: center;
+  margin-top: 1.25rem;
+}
+
+/* ======================== 响应式（置于底部保证层叠顺序生效） ======================== */
+@media (width <= 960px) {
+  .shell {
+    flex-direction: column;
+    height: calc(100dvh - 96px);
+    min-height: 500px;
+  }
+
+  .navRail {
+    display: none;
+  }
+
+  .mobileNavBar {
+    display: block;
+  }
+}
+
+@media (width <= 767px) {
+  .workspaceHeader {
+    padding: 0.75rem 0.875rem;
+  }
+
+  .workspaceBody {
+    padding: 0.75rem 0.875rem 1rem;
+  }
+
+  .noticeCard {
+    gap: 0.625rem;
+    padding: 0.75rem;
+  }
+
+  .dmShell {
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .dmConvPane {
+    flex: 1 1 auto;
+    border-inline-end: none;
+  }
+
+  .dmMessageList {
+    padding: 0.875rem;
+  }
+
+  .dmComposer {
+    padding: 0.625rem 0.875rem;
+  }
+}

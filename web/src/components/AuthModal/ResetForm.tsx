@@ -30,7 +30,7 @@ const ResetForm = ({ onSwitchLogin }: ResetProps) => {
       setCountdown(0);
       form.resetFields();
     };
-  }, []);
+  }, [form]);
 
   const sendCode = () => {
     form.validateFields(['email']).then(async () => {

@@ -1,137 +1,126 @@
-const { category: Category } = require('../model/index'); // 引入 index.js 中的 db 对象，包含所有模型
+/*
+ * @Description: 分类领域服务（64-bit 雪花 ID、安全分页上限与 sortOrder 排序支持）
+ */
 const { Op } = require('sequelize');
 
+const { category: Category, article: Article } = require('../model/index');
 const { yyyymmddToDateTime } = require('../utils');
+const { parsePagination } = require('../common/pagination');
 
 class CategoryService {
   /**
-   * @description: 查找文章分类
-   * @param {*} name 文章分类名
-   * @param {*} slug 文章分类路由标识
-   * @param {*} isTargetCategory true 查询指定分类，false排除指定分类
-   * @return {*}
+   * 查找文章分类（支持按 ID 包含或排除排重）
+   *
+   * @param {object} query 查询条件
+   * @param {boolean} [isTargetCategory=true] true 查指定 ID，false 排除指定 ID
+   * @returns {Promise<object|null>}
    */
   async getCategoryInfo({ id, name, slug }, isTargetCategory = true) {
     const whereOpt = {};
-    if (isTargetCategory) {
-      id && Object.assign(whereOpt, { id });
-    } else {
-      id && Object.assign(whereOpt, { id: { [Op.ne]: id } });
+    if (id) {
+      whereOpt.id = isTargetCategory ? id : { [Op.ne]: id };
     }
-    name && Object.assign(whereOpt, { name });
-    slug && Object.assign(whereOpt, { slug });
-    const res = await Category.findOne({
-      where: whereOpt,
-    });
+    if (name) whereOpt.name = name;
+    if (slug) whereOpt.slug = slug;
 
-    return res ? res.dataValues : null;
+    const res = await Category.findOne({ where: whereOpt });
+    return res ? res.get({ plain: true }) : null;
   }
 
   /**
-   * @description: 创建分类
-   * @param {*} name 文章分类名
-   * @param {*} slug 文章分类路由标识
-   * @param {*} icon 文章分类图标
-   * @param {*} transaction sequelize 事务对象
-   * @return {*}
+   * 创建分类
+   *
+   * @param {object} payload 分类数据
+   * @param {import('sequelize').Transaction} transaction Sequelize 事务对象
+   * @returns {Promise<object|null>}
    */
-  async createCategory({ name, slug, icon }, transaction) {
+  async createCategory({ name, slug, icon, description = null, sortOrder = 0 }, transaction) {
     const res = await Category.create(
-      { name, slug, icon },
-      {
-        transaction,
-      },
+      { name, slug, icon, description, sortOrder },
+      { transaction }
     );
-    return res ? res.dataValues : null;
+    return res ? res.get({ plain: true }) : null;
   }
 
   /**
-   * @description: 查询分类
-   * @param {*} pageNum 页数
-   * @param {*} pageSize 每页数据量
-   * @param {*} name 分类名称
-   * @param {*} createDate 分类创建时间
-   * @return {*}
+   * 分页查询分类列表（按 sortOrder ASC, createdAt DESC 稳定排序）
+   *
+   * @param {object} query 筛选与分页参数
+   * @returns {Promise<{ list: object[], total: number, pageNum: number, pageSize: number }>}
    */
   async findCategories({ pageNum, pageSize, name, createDate }) {
+    const pagination = parsePagination({ pageNum, pageSize });
     const whereOpt = {};
-    // 标签名称模糊查询
-    if (name) Object.assign(whereOpt, { name: { [Op.like]: `%${name}%` } });
 
-    // 标签创建起止时间
+    if (name) whereOpt.name = { [Op.like]: `%${name}%` };
+
     if (createDate) {
-      const [start, end] = createDate.split(',') || [];
+      const [start, end] = String(createDate).split(',');
       if (start && end) {
-        Object.assign(whereOpt, {
-          createdAt: {
-            [Op.between]: [yyyymmddToDateTime(start), yyyymmddToDateTime(end, true)],
-          },
-        });
+        whereOpt.createdAt = {
+          [Op.between]: [yyyymmddToDateTime(start.trim()), yyyymmddToDateTime(end.trim(), true)]
+        };
       } else if (start) {
-        Object.assign(whereOpt, {
-          createdAt: {
-            [Op.gte]: yyyymmddToDateTime(start), // 大于等于开始时间
-          },
-        });
+        whereOpt.createdAt = { [Op.gte]: yyyymmddToDateTime(start.trim()) };
       } else if (end) {
-        Object.assign(whereOpt, {
-          createdAt: {
-            [Op.lte]: yyyymmddToDateTime(end, true), // 小于等于结束时间
-          },
-        });
+        whereOpt.createdAt = { [Op.lte]: yyyymmddToDateTime(end.trim(), true) };
       }
     }
 
     const { count, rows } = await Category.findAndCountAll({
       order: [
-        ['createdAt', 'DESC'], // ASC 表示升序，DESC 表示降序
+        ['sortOrder', 'ASC'],
+        ['createdAt', 'DESC'],
+        ['id', 'DESC']
       ],
-      limit: pageSize * 1,
-      offset: (pageNum - 1) * pageSize,
+      limit: pagination.limit,
+      offset: pagination.offset,
       where: whereOpt,
-      attributes: ['id', 'name', 'slug', 'icon', 'createdAt'],
+      attributes: ['id', 'name', 'slug', 'icon', 'description', 'sortOrder', 'createdAt']
     });
 
     return {
       total: count,
-      list: rows,
+      list: rows.map((row) => row.get({ plain: true })),
+      pageNum: pagination.pageNum,
+      pageSize: pagination.pageSize
     };
   }
 
   /**
-   * @description: 更新分类
-   * @param {*} id 分类id
-   * @param {*} name 分类名
-   * @param {*} slug 分类路由标识
-   * @param {*} icon 分类图标
-   * @param {*} transaction sequelize 事务对象
-   * @return {*}
+   * 更新分类
+   *
+   * @param {object} payload 更新字段
+   * @param {import('sequelize').Transaction} transaction Sequelize 事务对象
+   * @returns {Promise<boolean>}
    */
-  async updateCategory({ id, name, slug, icon }, transaction) {
-    const res = await Category.update(
-      { name, slug, icon },
-      {
-        where: { id },
-        transaction,
-      },
-    );
-    return res[0] > 0 ? true : false;
+  async updateCategory({ id, name, slug, icon, description, sortOrder }, transaction) {
+    const fields = { name, slug, icon };
+    if (description !== undefined) fields.description = description;
+    if (sortOrder !== undefined) fields.sortOrder = sortOrder;
+
+    const res = await Category.update(fields, {
+      where: { id },
+      transaction
+    });
+    return res[0] > 0;
   }
 
   /**
-   * @description: 删除分类
-   * @param {number[]} ids 分类ids
-   * @param {*} transaction sequelize 事务对象
-   * @return {*}
+   * 批量删除分类（逻辑外键策略：同一事务内先将关联文章的 category_id 置空）
+   *
+   * @param {string[]} ids 分类雪花 ID 数组
+   * @param {import('sequelize').Transaction} transaction Sequelize 事务对象
+   * @returns {Promise<boolean>}
    */
   async removeCategory(ids, transaction) {
+    await Article.update({ categoryId: null }, { where: { categoryId: ids }, transaction });
+
     const res = await Category.destroy({
-      where: {
-        id: ids,
-      },
-      transaction,
+      where: { id: ids },
+      transaction
     });
-    return res > 0 ? true : false;
+    return res > 0;
   }
 }
 

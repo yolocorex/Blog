@@ -2,6 +2,7 @@ import { memo, useEffect, useState } from 'react';
 import { Form, Input, Button, message } from 'antd';
 import { UserOutlined, LockOutlined, MailOutlined } from '@ant-design/icons';
 import api from '@/api';
+import { setAccessToken } from '@/api/http';
 import { setPhase } from '@/store/modules/user';
 import { useAppDispatch } from '@/store/hooks';
 
@@ -37,12 +38,15 @@ const RegisterForm = ({ handleRegister, onSwitchLogin }: LoginProps) => {
       setCountdown(0);
       form.resetFields();
     };
-  }, []);
+  }, [form]);
 
   const submit = async (values: FormValues) => {
     const { username, email, code, password } = values;
 
     const res = await api.userApi.register({ username, email, code, password });
+    if (res.data?.accessToken) {
+      setAccessToken(res.data.accessToken);
+    }
     dispatch(setPhase({ phase: 'initializing' }));
     message.success(res.message);
 

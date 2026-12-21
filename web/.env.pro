@@ -1,0 +1,5 @@
+VITE_APP_ENV=pro
+VITE_PROXY_PREFIX=/yolo
+VITE_API_BASE_URL=/yolo/api/v1
+VITE_WS_URL=wss://example.com/ws
+VITE_BUILD_SOURCEMAP=hidden

@@ -16,10 +16,11 @@ const SidebarDrawer: React.FC<DrawerProps> = ({
   children,
   width
 }) => {
+  const drawerWidth = `min(${width || 16}rem, 82vw)`;
   const style: React.CSSProperties = {
     position: 'fixed',
     top: 0,
-    width: (width || 18) + 'rem',
+    width: drawerWidth,
     height: '100vh'
   };
   if (placement === 'right') style.right = 0;
@@ -29,7 +30,7 @@ const SidebarDrawer: React.FC<DrawerProps> = ({
     <>
       <Drawer
         placement={placement}
-        width={(width || 18) + 'rem'}
+        width={drawerWidth}
         closable={false}
         onClose={() => handleClose()}
         open={open}

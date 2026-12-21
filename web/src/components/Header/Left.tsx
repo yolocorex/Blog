@@ -11,7 +11,7 @@ import { memo, useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { Button, Menu, type MenuProps } from 'antd';
 import { MenuOutlined } from '@ant-design/icons';
-import logo from '@/assets/images/logo.png';
+import BrandLogo from '@/components/BrandLogo';
 import SidebarDrawer from '@/components/SidebarDrawer';
 
 type MenuItem = Required<MenuProps>['items'][number];
@@ -21,23 +21,23 @@ interface HeaderLeftProps {
   menuItems: MenuItem[]; // 菜单项
   path: string; // logo 跳转路径
   width?: number; // 抽屉宽度（单位 rem），默认 13
+  menuTheme?: 'light' | 'dark'; // 抽屉菜单主题
 }
 
-const HeaderLeft = ({ systemName, menuItems, width = 13, path }: HeaderLeftProps) => {
+const HeaderLeft = ({ systemName, menuItems, width = 13, path, menuTheme }: HeaderLeftProps) => {
   const [open, setOpen] = useState(false);
   const location = useLocation();
-  console.log('header 左子组件渲染', open);
 
   useEffect(() => {
-    console.log('当前路由变化，关闭抽屉', open);
-  }, []);
+    setOpen(false);
+  }, [location.pathname]);
 
   return (
     <div className="header-left">
       <Button icon={<MenuOutlined />} onClick={() => setOpen(true)} />
 
       <NavLink to={path}>
-        <img src={logo} alt={systemName} className="blog-logo" />
+        <BrandLogo size={30} className="blog-logo" />
         <span className="blog-name">{systemName}</span>
       </NavLink>
 
@@ -45,13 +45,18 @@ const HeaderLeft = ({ systemName, menuItems, width = 13, path }: HeaderLeftProps
         <div className="menu-nav-drawer">
           <div className="drawer-header">
             <NavLink to={path}>
-              <img src={logo} alt={systemName} className="blog-logo" />
+              <BrandLogo size={30} className="blog-logo" />
               <span className="blog-name">{systemName}</span>
             </NavLink>
           </div>
 
           <nav className="drawer-main">
-            <Menu selectedKeys={[location.pathname]} mode="inline" items={menuItems} />
+            <Menu
+              selectedKeys={[location.pathname]}
+              mode="inline"
+              theme={menuTheme}
+              items={menuItems}
+            />
           </nav>
         </div>
       </SidebarDrawer>

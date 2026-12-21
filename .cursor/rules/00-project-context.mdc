@@ -1,0 +1,22 @@
+---
+description: 全局项目上下文索引与不可违反红线（yolo-blog）
+alwaysApply: true
+---
+
+# yolo-blog 全局上下文入口
+
+动手前先参考单一数据源（SSOT）：
+- [AGENTS.md](../../AGENTS.md)
+- [docs/ai/HANDOFF.md](../../docs/ai/HANDOFF.md)（当前进度、未提交现状与 Next Actions）
+- [docs/ai/PROJECT_CONTEXT.md](../../docs/ai/PROJECT_CONTEXT.md)（模块成熟度矩阵与按任务阅读索引）
+- [docs/ai/ARCHITECTURE_DECISIONS.md](../../docs/ai/ARCHITECTURE_DECISIONS.md)（`ADR-001` ~ `ADR-009`）
+- [docs/ai/GLOSSARY.md](../../docs/ai/GLOSSARY.md)
+
+## 六条不可违反红线
+
+1. **零 Storage 认证**：严禁将任何 Token 存入 `localStorage` / `sessionStorage`；AccessToken 仅存内存，RefreshToken 仅存 HttpOnly Cookie（`ADR-001`）。
+2. **雪花 ID 全链路 `string`**：64 位非自增 `BIGINT UNSIGNED` 主键，前后端统一 `EntityId = string`，禁止 `Number(id)`（`ADR-002`）。
+3. **全库逻辑外键**：禁用物理 `FOREIGN KEY`，Sequelize 设 `constraints: false`，Service `withTransaction` 显式级联（`ADR-003`）。
+4. **12 个正交错误码**：后端统一 `AppError` 语义工厂，禁新增零散 5 位 CRUD 码，禁泛化 `catch` 吞堆栈（`ADR-004`）。
+5. **休眠边界与敏感信息**：`ENABLE_COMMENT_MODULE=false` 隔离的评论/通知/WS 属 Phase 7，勿臆测可用或顺手删改；禁打印 `serve/.env` 明文；禁未经授权 `git commit`/`git push`。
+6. **双端门禁与收工交接**：改动后跑对应端 `npm run check` / `npm test` 及 `node scripts/check-ai-context.mjs`。
