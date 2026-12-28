@@ -4,7 +4,7 @@
 
 import { memo, useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Button, Avatar, Modal, Popover, message, Divider, Badge } from 'antd';
+import { App, Button, Avatar, Popover, Divider, Badge } from 'antd';
 import {
   UserOutlined,
   SearchOutlined,
@@ -23,6 +23,7 @@ import { useResponsive } from '@/hooks/useResponsive';
 import api from '@/api';
 
 const HeaderRight = () => {
+  const { modal, message } = App.useApp();
   const { role, roleCode, userId, username, avatar } = useAppSelector((state) => state.userInfo);
   const { summary } = useAppSelector((state) => state.notification);
   const { isMobile } = useResponsive();
@@ -43,7 +44,7 @@ const HeaderRight = () => {
   const handleMenuClick = async (key: 'profile' | 'follows' | 'favorites' | 'admin' | 'logout') => {
     setPopoverOpen(false);
     if (key === 'logout') {
-      const modal = Modal.confirm({
+      const confirmModal = modal.confirm({
         title: '系统提示',
         content: '您确定要退出当前账号吗？',
         okText: '确认',
@@ -60,7 +61,7 @@ const HeaderRight = () => {
               message.success('已安全退出登录');
             }
           } finally {
-            modal.destroy();
+            confirmModal.destroy();
             navigate('/', { replace: true });
             clearAuthSession(dispatch, { broadcast: true });
           }

@@ -1,0 +1,142 @@
+.friendsPane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--yolo-border-color);
+}
+
+.searchInput {
+  width: 248px;
+}
+
+.scrollBody {
+  flex: 1;
+  min-height: 0;
+  padding: 16px 20px 20px;
+  overflow-y: auto;
+}
+
+.cardGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.userCard {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  background: var(--yolo-bg-elevated, var(--yolo-bg));
+  border: 1px solid var(--yolo-border-color);
+  border-radius: 14px;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.2s ease;
+
+  &:hover {
+    border-color: var(--yolo-accent);
+    box-shadow: var(--yolo-card-shadow);
+    transform: translateY(-1px);
+  }
+}
+
+.userMain {
+  display: flex;
+  flex: 1;
+  gap: 12px;
+  align-items: center;
+  min-width: 0;
+}
+
+.userMeta {
+  flex: 1;
+  min-width: 0;
+}
+
+.nameRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.username {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--yolo-text);
+}
+
+.originalName {
+  font-size: 12px;
+  color: var(--yolo-text-secondary);
+}
+
+.bio {
+  margin-top: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--yolo-text-secondary);
+  white-space: nowrap;
+}
+
+.subMeta {
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--yolo-text-secondary);
+}
+
+.actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+  align-items: center;
+}
+
+.paginationWrap {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+@media (width <= 860px) {
+  .cardGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .toolbar {
+    padding: 12px 14px;
+  }
+
+  .scrollBody {
+    padding: 12px 14px 16px;
+  }
+
+  .userCard {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .actions {
+    justify-content: flex-end;
+  }
+
+  .searchInput {
+    width: 100%;
+  }
+}

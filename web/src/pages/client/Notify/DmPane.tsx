@@ -11,6 +11,7 @@ import {
   Modal,
   Popconfirm,
   Spin,
+  Tag,
   Tooltip,
   message
 } from 'antd';
@@ -24,11 +25,14 @@ import {
   ReloadOutlined,
   SearchOutlined,
   SendOutlined,
+  UserAddOutlined,
   UserOutlined
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import api from '@/api';
 import type { DmConversationItem, DmMessageItem, DmPeerUser } from '@/api/services/dm';
+import type { FriendRelationStatus } from '@/api/services/friend/types';
+import { invalidateUserCardCache } from '@/components/UserProfilePopover';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { setUnreadSummary } from '@/store/modules/notification';
 import { useResponsive } from '@/hooks/useResponsive';
@@ -433,6 +437,7 @@ const DmPane = ({ peerIdParam, onConsumePeerParam }: DmPaneProps) => {
                   icon={<UserOutlined />}
                 />
                 <span>{activeConv.peerUser.username}</span>
+                <DmFriendBadge peerUserId={String(activeConv.peerUser.id)} />
               </div>
 
               <div className={styles.dmMessageViewport}>
@@ -678,5 +683,88 @@ const DmPane = ({ peerIdParam, onConsumePeerParam }: DmPaneProps) => {
     </div>
   );
 };
+
+/** 私聊会话头好友关系徽章（非好友仍可自由私信，提供一键加好友快捷转化入口） */
+const DmFriendBadgeInner = ({ peerUserId }: { peerUserId: string }) => {
+  const [relation, setRelation] = useState<FriendRelationStatus>('none');
+  const [pendingReqId, setPendingReqId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let canceled = false;
+    api.friendApi
+      .getFriendRelation(peerUserId)
+      .then((res) => {
+        if (canceled) return;
+        setRelation(res.data.status);
+        setPendingReqId(res.data.pendingRequestId ? String(res.data.pendingRequestId) : null);
+      })
+      .catch(() => {
+        // 关系查询失败不影响正常私聊
+      });
+    return () => {
+      canceled = true;
+    };
+  }, [peerUserId]);
+
+  const handleQuickAction = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (relation === 'pending_received' && pendingReqId) {
+        await api.friendApi.acceptFriendRequest(pendingReqId);
+        invalidateUserCardCache(peerUserId);
+        setRelation('friend');
+        setPendingReqId(null);
+        message.success('已同意好友申请');
+      } else {
+        const res = await api.friendApi.sendFriendRequest(peerUserId, '');
+        invalidateUserCardCache(peerUserId);
+        if (res.data.autoAccepted) {
+          setRelation('friend');
+          setPendingReqId(null);
+          message.success('已自动成为好友');
+        } else {
+          setRelation('pending_sent');
+          setPendingReqId(String(res.data.id));
+          message.success('好友申请已发送');
+        }
+      }
+    } catch {
+      // 错误已由全局 HTTP 拦截器提示
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (relation === 'self') return null;
+
+  return (
+    <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+      {relation === 'friend' && <Tag color="success">好友</Tag>}
+      {relation === 'pending_sent' && <Tag color="processing">申请中</Tag>}
+      {relation === 'pending_received' && (
+        <Button size="small" type="primary" loading={busy} onClick={() => void handleQuickAction()}>
+          同意好友申请
+        </Button>
+      )}
+      {relation === 'none' && (
+        <>
+          <Tag>非好友</Tag>
+          <Button
+            size="small"
+            icon={<UserAddOutlined />}
+            loading={busy}
+            onClick={() => void handleQuickAction()}
+          >
+            加好友
+          </Button>
+        </>
+      )}
+    </span>
+  );
+};
+
+const DmFriendBadge = memo(DmFriendBadgeInner);
 
 export default memo(DmPane);

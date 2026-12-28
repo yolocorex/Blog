@@ -8,7 +8,7 @@
  */
 
 import { useCallback, useMemo, useRef } from 'react';
-import { Button, Modal, Table, Tooltip, message } from 'antd';
+import { App, Button, Modal, Table, Tooltip } from 'antd';
 import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import type { TableColumnsType } from 'antd';
 import AdvancedForm from '@/components/DynamicForm/AdvancedForm';
@@ -78,6 +78,7 @@ const FORM_ITEMS: BaseFormItem[] = [
 ];
 
 const Tags = () => {
+  const { modal, message } = App.useApp();
   const { role } = useAppSelector((state) => state.userInfo);
   const searchFormRef = useRef<DynamicFormRef<SearchFormValues>>(null);
   const formRef = useRef<DynamicFormRef<FormValues>>(null);
@@ -124,7 +125,7 @@ const Tags = () => {
       const targetIds = ids ?? selectedIds;
       if (!targetIds.length) return;
 
-      Modal.confirm({
+      modal.confirm({
         title: '系统提示',
         content: '您确定要删除该标签吗?',
         okText: '确认',
@@ -137,7 +138,7 @@ const Tags = () => {
         }
       });
     },
-    [selectedIds, clearSelection, reload]
+    [modal, message, selectedIds, clearSelection, reload]
   );
 
   const columns = useMemo<TableColumnsType<DataType>>(

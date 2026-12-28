@@ -11,7 +11,8 @@ import {
   DeleteOutlined,
   MailOutlined,
   NotificationOutlined,
-  UserOutlined
+  UserOutlined,
+  UserSwitchOutlined
 } from '@ant-design/icons';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -23,6 +24,7 @@ import type { AnnouncementItem, AnnouncementLevel } from '@/api/services/announc
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { setUnreadSummary } from '@/store/modules/notification';
 import DmPane from './DmPane';
+import FriendsPane, { type FriendSubTab } from './FriendsPane';
 import styles from './index.module.scss';
 
 const TYPE_TAG: Record<number, { label: string; color: string }> = {
@@ -32,7 +34,9 @@ const TYPE_TAG: Record<number, { label: string; color: string }> = {
   4: { label: '点赞', color: 'magenta' },
   5: { label: '私聊', color: 'purple' },
   6: { label: '公告', color: 'red' },
-  7: { label: '关注', color: 'green' }
+  7: { label: '关注', color: 'green' },
+  8: { label: '好友申请', color: 'orange' },
+  9: { label: '好友通过', color: 'success' }
 };
 
 const LEVEL_TAG: Record<string, { label: string; color: string }> = {
@@ -40,6 +44,9 @@ const LEVEL_TAG: Record<string, { label: string; color: string }> = {
   warning: { label: '提醒预警', color: 'orange' },
   important: { label: '重要公告', color: 'red' }
 };
+
+const resolveFriendSubTab = (raw: string | null): FriendSubTab =>
+  raw === 'received' || raw === 'sent' || raw === 'discover' ? raw : 'friends';
 
 const Notify = () => {
   const dispatch = useAppDispatch();
@@ -51,6 +58,10 @@ const Notify = () => {
   const peerIdParam = searchParams.get('peerId');
 
   const [activeTab, setActiveTab] = useState<string>(initialTab);
+  const [friendSubTab, setFriendSubTab] = useState<FriendSubTab>(() =>
+    resolveFriendSubTab(searchParams.get('sub'))
+  );
+  const [pendingFriendCount, setPendingFriendCount] = useState<number>(0);
   const [category, setCategory] = useState<'interaction' | 'comment' | 'like' | 'favorite'>(
     'interaction'
   );
@@ -65,10 +76,43 @@ const Notify = () => {
   const [annPage, setAnnPage] = useState(1);
   const [annLoading, setAnnLoading] = useState(false);
 
-  const switchTab = (nextKey: string) => {
+  const switchTab = (nextKey: string, extra?: Record<string, string>) => {
     setActiveTab(nextKey);
-    setSearchParams({ tab: nextKey }, { replace: true });
+    if (nextKey === 'friends' && extra?.sub) {
+      setFriendSubTab(resolveFriendSubTab(extra.sub));
+    }
+    setSearchParams({ tab: nextKey, ...(extra || {}) }, { replace: true });
   };
+
+  // 响应站内或外部指向 /notify?tab=...&sub=... 的 URL 切换
+  useEffect(() => {
+    const tabParam = searchParams.get('tab');
+    if (tabParam && tabParam !== activeTab) {
+      setActiveTab(tabParam);
+    }
+    if (tabParam === 'friends') {
+      const nextSub = resolveFriendSubTab(searchParams.get('sub'));
+      setFriendSubTab((prev) => (prev !== nextSub ? nextSub : prev));
+    }
+  }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 初始化及实时推送时同步左侧「好友」待处理申请角标
+  const syncPendingFriendCount = useCallback(async () => {
+    try {
+      const res = await api.friendApi.getFriendRequests({
+        box: 'received',
+        pageNum: 1,
+        pageSize: 1
+      });
+      setPendingFriendCount(res.data.pendingReceivedCount || 0);
+    } catch {
+      // 角标同步失败不影响站内信主体使用
+    }
+  }, []);
+
+  useEffect(() => {
+    void syncPendingFriendCount();
+  }, [syncPendingFriendCount, realtimeVersion]);
 
   const loadNotices = useCallback(
     async (page = noticePage, cat = category) => {
@@ -126,6 +170,14 @@ const Notify = () => {
       if (res.data) dispatch(setUnreadSummary(res.data));
       setNotices((prev) => prev.map((n) => (n.id === item.id ? { ...n, isRead: true } : n)));
     }
+    if (item.type === 8) {
+      switchTab('friends', { sub: 'received' });
+      return;
+    }
+    if (item.type === 9) {
+      switchTab('friends', { sub: 'friends' });
+      return;
+    }
     if (item.articleId) {
       navigate(`/article/${item.articleId}`);
     }
@@ -172,7 +224,7 @@ const Notify = () => {
         <div>
           <div className={styles.railHeader}>
             <h2 className={styles.railTitle}>站内信</h2>
-            <div className={styles.railSub}>互动通知 · 私聊 · 系统公告</div>
+            <div className={styles.railSub}>互动通知 · 私聊 · 好友 · 公告</div>
           </div>
 
           <nav className={styles.navList} aria-label="站内信分类导航">
@@ -196,6 +248,18 @@ const Notify = () => {
               <MailOutlined />
               <span>私聊消息</span>
               {summary.dmUnread > 0 && <span className={styles.navBadge}>{summary.dmUnread}</span>}
+            </button>
+
+            <button
+              type="button"
+              className={`${styles.navItem}${activeTab === 'friends' ? ` ${styles.navItemActive}` : ''}`}
+              onClick={() => switchTab('friends', { sub: friendSubTab })}
+            >
+              <UserSwitchOutlined />
+              <span>好友</span>
+              {pendingFriendCount > 0 && (
+                <span className={styles.navBadge}>{pendingFriendCount}</span>
+              )}
             </button>
 
             <button
@@ -232,6 +296,10 @@ const Notify = () => {
             {
               label: `私聊${summary.dmUnread > 0 ? ` (${summary.dmUnread})` : ''}`,
               value: 'dm'
+            },
+            {
+              label: `好友${pendingFriendCount > 0 ? ` (${pendingFriendCount})` : ''}`,
+              value: 'friends'
             },
             {
               label: `公告${announcementUnread > 0 ? ` (${announcementUnread})` : ''}`,
@@ -354,6 +422,19 @@ const Notify = () => {
           <DmPane
             peerIdParam={peerIdParam}
             onConsumePeerParam={() => setSearchParams({ tab: 'dm' }, { replace: true })}
+          />
+        )}
+
+        {activeTab === 'friends' && (
+          <FriendsPane
+            subTab={friendSubTab}
+            realtimeVersion={realtimeVersion}
+            onSubTabChange={(nextSub) => {
+              setFriendSubTab(nextSub);
+              setSearchParams({ tab: 'friends', sub: nextSub }, { replace: true });
+            }}
+            onOpenDm={(peerUserId) => switchTab('dm', { peerId: peerUserId })}
+            onPendingCountChange={setPendingFriendCount}
           />
         )}
 

@@ -1,72 +1,101 @@
 {
   "name": "yolo-blog-serve",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Enterprise Koa 2 backend service for yolo-blog",
-  "main": "src/main.js",
+  "description": "Enterprise NestJS + TypeScript + PostgreSQL backend service for yolo-blog",
+  "main": "dist/main.js",
   "engines": {
     "node": ">=20.19.0",
     "npm": ">=10.0.0"
   },
   "scripts": {
     "predev": "node ../scripts/clean-dev-processes.mjs --target serve",
-    "dev": "cross-env NODE_ENV=development nodemon ./src/main.js",
+    "dev": "cross-env NODE_ENV=development nest start --watch",
+    "start:debug": "cross-env NODE_ENV=development nest start --debug --watch",
     "clean:port": "node ../scripts/clean-dev-processes.mjs --target serve",
-    "start": "cross-env NODE_ENV=production node ./src/main.js",
+    "clean": "node --input-type=module -e \"import fs from 'node:fs';for(const p of ['dist','.temp','node_modules/.tmp'])fs.rmSync(p,{recursive:true,force:true})\"",
+    "type-check": "tsc -p tsconfig.json --noEmit",
+    "build": "npm run clean && npm run check && nest build",
+    "start": "cross-env NODE_ENV=production node --enable-source-maps ./dist/main.js",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix --quiet",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "npm run lint && npm run format:check",
-    "test": "node --test \"tests/**/*.test.js\"",
-    "db:migrate": "node scripts/db.js migrate",
-    "db:status": "node scripts/db.js status",
-    "db:seed": "node scripts/db.js seed",
-    "db:reset": "node scripts/db.js reset"
+    "check": "npm run lint && npm run type-check && npm run format:check",
+    "test": "node --input-type=module -e \"import fs from 'node:fs';fs.rmSync('.temp/test-dist',{recursive:true,force:true})\" && tsc -p tsconfig.spec.json && cross-env NODE_ENV=test node --enable-source-maps --test \".temp/test-dist/tests/**/*.test.js\"",
+    "db:migrate": "tsx scripts/db.ts migrate",
+    "db:status": "tsx scripts/db.ts status",
+    "db:seed": "tsx scripts/db.ts seed",
+    "db:reset": "tsx scripts/db.ts reset"
   },
-  "keywords": [],
+  "keywords": [
+    "nestjs",
+    "typescript",
+    "postgresql",
+    "typeorm",
+    "redis"
+  ],
   "author": "yolo",
   "license": "ISC",
   "dependencies": {
+    "@nestjs/common": "^11.0.0",
+    "@nestjs/config": "^4.0.0",
+    "@nestjs/core": "^11.0.0",
+    "@nestjs/platform-express": "^11.0.0",
+    "@nestjs/platform-ws": "^11.0.0",
+    "@nestjs/typeorm": "^11.0.0",
+    "@nestjs/websockets": "^11.0.0",
     "archiver": "^7.0.1",
     "axios": "^1.13.2",
     "bcryptjs": "^3.0.2",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.14.1",
+    "cookie-parser": "^1.4.7",
     "dotenv": "^16.5.0",
-    "joi": "^17.13.3",
     "jsonwebtoken": "^9.0.2",
-    "koa": "^2.16.1",
-    "koa-body": "^6.0.1",
-    "koa-router": "^13.0.1",
-    "koa-send": "^5.0.1",
-    "mysql2": "^3.14.0",
     "nodemailer": "^7.0.9",
+    "pg": "^8.13.3",
     "pino": "^10.4.0",
     "redis": "^5.8.0",
-    "sequelize": "^6.37.7",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1",
+    "typeorm": "^0.3.20",
     "ws": "^8.18.3"
   },
   "devDependencies": {
     "@eslint/js": "^9.34.0",
+    "@nestjs/cli": "^11.0.0",
+    "@nestjs/testing": "^11.0.0",
+    "@types/archiver": "^6.0.3",
+    "@types/cookie-parser": "^1.4.8",
+    "@types/express": "^5.0.0",
+    "@types/jsonwebtoken": "^9.0.9",
+    "@types/multer": "^1.4.12",
+    "@types/node": "^24.3.0",
+    "@types/nodemailer": "^6.4.17",
+    "@types/pg": "^8.11.11",
+    "@types/ws": "^8.18.0",
     "cross-env": "^10.0.0",
     "eslint": "^9.34.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-prettier": "^5.5.4",
     "globals": "^16.3.0",
     "lint-staged": "^17.7.0",
-    "nodemon": "^3.1.10",
-    "prettier": "^3.6.2"
+    "prettier": "^3.6.2",
+    "tsx": "^4.19.3",
+    "typescript": "~5.8.3",
+    "typescript-eslint": "^8.41.0"
   },
   "lint-staged": {
-    "src/**/*.js": [
+    "{src,tests,scripts}/**/*.ts": [
       "eslint --fix --quiet",
       "prettier --write"
     ],
-    "tests/**/*.js": [
+    "*.{js,mjs,cjs,ts}": [
       "eslint --fix --quiet",
       "prettier --write"
     ],
-    "*.js": [
-      "eslint --fix --quiet",
+    "*.json": [
       "prettier --write"
     ]
   }

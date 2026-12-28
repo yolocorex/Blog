@@ -9,7 +9,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, Form, Input, Modal, Radio, Table, Tag, Tooltip, message } from 'antd';
+import { App, Button, Form, Input, Modal, Radio, Table, Tag, Tooltip } from 'antd';
 import type { TableColumnsType, UploadFile } from 'antd';
 import {
   AuditOutlined,
@@ -95,6 +95,7 @@ interface OptionItem {
 const TAG_COLORS = ['green', 'cyan', 'purple'];
 
 const Articles = () => {
+  const { modal, message } = App.useApp();
   const { categoryRoutes } = useAppSelector((state) => state.navigation);
   const { role } = useAppSelector((state) => state.userInfo);
 
@@ -365,7 +366,7 @@ const Articles = () => {
       const targetIds = ids ?? selectedIds;
       if (!targetIds.length) return;
 
-      Modal.confirm({
+      modal.confirm({
         title: '系统提示',
         content: '您确定要删除该文章吗?',
         okText: '确认',
@@ -378,7 +379,7 @@ const Articles = () => {
         }
       });
     },
-    [selectedIds, clearSelection, reload]
+    [modal, message, selectedIds, clearSelection, reload]
   );
 
   // 通过 useMemo 按角色派生列定义，杜绝 React.StrictMode 下重复追加作者列

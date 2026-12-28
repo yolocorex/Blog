@@ -1,4 +1,5 @@
 import type { EntityId, RouteItem } from '@/types/app/common';
+import type { FriendRelationStatus } from '../friend/types';
 
 export interface UserProfile {
   userId: EntityId | null; // 用户雪花 ID
@@ -74,6 +75,8 @@ export interface UserPublicCard {
   followingCount: number;
   isFollowing: boolean;
   isSelf: boolean;
+  friendRelation?: FriendRelationStatus;
+  pendingRequestId?: EntityId | null;
   createdAt: string;
 }
 

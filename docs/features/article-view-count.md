@@ -1,123 +1,70 @@
-# 文章阅读量统计（Article View Count）
+# 文章阅读量原子统计与防刷设计（Article View Count）
 
-> 状态：MVP 已实现。本文档基于 2026-10 当前代码整理，涉及 `serve/`（Koa 后端）与 `web/`（React 前端）两侧。
+> 状态：企业级生产就绪。本文档与当前 `serve/`（NestJS 11 + TypeScript 5.8 + TypeORM + PostgreSQL 16 + Redis Lua 限流）及 `web/`（React 18 + TypeScript 5.8）源码保持严格同步。
 
-## 1. 背景与目标
+## 1. 背景与设计目标
 
-文章详情接口 `GET /article/:id` 原先在查询详情时**同步**更新浏览量（读出 `viewCount` 后 `+1` 回写），存在两个问题：
+将阅读量统计从详情读取接口 `GET /api/v1/articles/:id` 中彻底解耦为**独立幂等/防刷上报接口 `POST /api/v1/articles/:id/views`**：
 
-- **并发丢计数**：读-改-写非原子，并发请求互相覆盖；
-- **职责混杂**：读接口携带写副作用，详情查询失败会连带浏览量更新失败。
+1. **高并发无锁原子计数**：直接在 PostgreSQL 行级执行 `view_count = view_count + 1` 原子更新，杜绝“先读后改再写（Read-Modify-Write）”在并发请求下互相覆盖丢数。
+2. **读写职责分离**：`GET /api/v1/articles/:id` 保持纯读与 AES-256-GCM 正文信封下发，避免写锁拖慢高频阅读响应。
+3. **双端协同防刷**：前端通过 **3 秒有效停留阈值 + `sessionStorage` 按天去重**过滤误触与刷新；后端通过 **`@RateLimit` Redis Lua 单 RTT 原子限流**拦截脚本高频刷量。
 
-本 feature 将浏览量更新拆分为**独立的上报接口**，由前端在阅读确认后异步上报。
+---
 
-## 2. 方案总览
+## 2. 端到端链路
 
 ```text
-旧链路：GET /article/:id ──> findOneArticle ──> updateArticleViewCount(读改写) ──> 返回详情
-新链路：GET /article/:id ──> findOneArticle ──> 返回详情（纯读）
-        前端详情加载完成 ──> 延迟 3s ──> POST /article/:id/view ──> SQL 原子自增
+1. 前端打开详情：GET /yolo/api/v1/articles/:id ──> 纯读返回详情 + AES-256-GCM 正文信封
+2. 有效阅读确认：文章 ID 校验一致 + 停留满 3s + 当日会话未上报
+3. 异步上报计数：POST /yolo/api/v1/articles/:id/views ──> Redis Lua 限流校验 ──> PG 行内原子 +1
 ```
 
-设计要点：
+---
 
-| 关注点 | 决策 |
-|---|---|
-| 计数原子性 | SQL 层 `view_count = view_count + 1`（`Sequelize.literal`），并发安全 |
-| 上报时机 | 详情加载成功后延迟 3s，过滤"点开即关"的无效阅读 |
-| 去重 | 前端 sessionStorage 按文章 + 当天去重（同标签页粒度），后端不做 |
-| 鉴权 | 匿名可调（阅读统计不要求登录），防刷依赖前端去重（MVP 容忍误差） |
-| 失败策略 | 上报失败静默不重试不提示（统计容忍误差）；存储不可用降级为每次上报 |
+## 3. 后端实现（`serve/`）
 
-## 3. 后端实现（serve/）
+### 3.1 控制器路由与限流守卫 [article.controller.ts](../../serve/src/modules/article/article.controller.ts)
 
-### 3.1 路由 [article.router.js](../../serve/src/router/article.router.js)
+- 路由签名：`POST /api/v1/articles/:id/views`
+- 声明式横切装饰器：
+  - `@Public()`：允许未登录游客正常贡献阅读量；
+  - `@RateLimit({ windowSec: 60, max: 60, keyPrefix: 'rl:article-view' })`：由全局 `RateLimitGuard` 调用 Redis Lua 脚本按真实客户端 IP 实施每分钟最多 60 次单 RTT 原子频控，超限直接抛 `42900`；
+  - `@Param('id', SnowflakeIdPipe)`：在进入业务层前校验 64 位雪花 ID 字符串合法性，非法直接拦截抛 `40000`。
 
-```js
-// 文章阅读量上报（匿名可调，前端负责会话内去重）
-router.post('/:id/view', reportView);
-```
+### 3.2 服务层 PostgreSQL 原子自增 [article.service.ts](../../serve/src/modules/article/article.service.ts)
 
-无 `auth` 中间件，注册于 `GET /:id` 之后（方法不同，无路径冲突）。
+- 通过 TypeORM QueryBuilder 生成参数化 PostgreSQL 原子更新语句：
+  ```ts
+  const result = await this.articleRepo
+    .createQueryBuilder()
+    .update(ArticleEntity)
+    .set({ viewCount: () => 'view_count + 1' })
+    .where('id = :id AND status = 1 AND deleted_at IS NULL', { id: articleId })
+    .execute();
+  ```
+- 仅对**已发布（`status = 1`）且未软删除**的文章累加计数；若受影响行数为 `0`，抛出 `AppError.notFound('文章不存在或未发布')`（`40400`）。
 
-### 3.2 控制器 [article.controller.js](../../serve/src/controller/article.controller.js)
+---
 
-- `reportView(ctx)`：取路径参数 `id`，调用 `reportArticleView(id)`；成功返回 `{ code: '200', data: null, message: '阅读量上报成功' }`；失败（主要为文章不存在）复用 `articleFindError` 错误事件。
-- 同步移除了 `findById` 中原有的 `updateArticleViewCount` 调用，详情接口恢复纯读。
+## 4. 前端实现（`web/`）
 
-### 3.3 服务层 [article.service.js](../../serve/src/service/article.service.js)
+### 4.1 API 服务定义 [web/src/api/services/article/index.ts](../../web/src/api/services/article/index.ts)
 
-```js
-async reportArticleView(id) {
-  const res = await Article.update(
-    { viewCount: Sequelize.literal('`view_count` + 1') },
-    { where: { id } },
-  );
-  return res[0] > 0 ? true : false;
-}
-```
+- 请求路径：`POST /articles/${articleId}/views`（经 Vite `/yolo/api/v1` 代理）；
+- 配置 `customizeOpt: { autoCancelRequests: false }`，防止用户在请求发出瞬间切换路由导致在途统计请求被全局取消器误中断。
 
-`Article.update` 返回受影响行数，`0` 即文章不存在，据此区分成功/失败。
+### 4.2 延迟防抖与同日去重 Hook [useArticleViewReport.ts](../../web/src/hooks/useArticleViewReport.ts)
 
-## 4. 前端实现（web/）
+- 页面接线：[ArticleDetail/index.tsx](../../web/src/pages/client/ArticleDetail/index.tsx)
+- 核心行为：
+  1. 仅当详情接口返回的雪花 `id` 与当前路由 `articleId` 一致时启动计时；
+  2. 检查 `sessionStorage` 键 `viewed:${articleId}:${YYYY-MM-DD}`（注：仅存储非敏感布尔去重戳，绝不存任何认证 Token），当日已上报则跳过；
+  3. 停留满 `3000ms` 后异步触发上报，组件提前卸载自动 `clearTimeout`；上报异常静默吸收，绝不打断阅读体验。
 
-### 4.1 API 层 [src/api/services/article](../web/src/api/services/article/index.ts)
+---
 
-类型（[types.ts](../web/src/api/services/article/types.ts)）：
+## 5. 自动化验证
 
-```ts
-export interface ViewReport {
-  Request: {
-    articleId: string; // 文章 id（路径参数，无请求体）
-  };
-}
-```
-
-接口函数（[index.ts](../web/src/api/services/article/index.ts)）：
-
-```ts
-export const reportArticleView = (data: ViewReport['Request']) =>
-  http.post({
-    url: `/article/${data.articleId}/view`,
-    customizeOpt: { autoCancelRequests: false }
-  });
-```
-
-`autoCancelRequests: false` 为关键配置：防止路由切换时 abort 掉在途上报请求。
-
-### 4.2 上报 Hook [src/hooks/useArticleViewReport.ts](../web/src/hooks/useArticleViewReport.ts)
-
-```ts
-export function useArticleViewReport(articleId: string, ready: boolean)
-```
-
-行为：
-
-1. `ready` 为 `false` 或 `articleId` 为空时不做任何事（详情加载失败不计数）；
-2. 读 `sessionStorage` key `viewed:{articleId}:{Y-M-D}`，存在则直接返回（当天已计）；存储不可用（如隐私模式）降级为每次上报；
-3. `setTimeout` 延迟 3s（`VIEW_REPORT_DELAY`）后调用 `reportArticleView`，成功后写入去重标记；
-4. 上报失败静默（`.catch` 吞掉，统计容忍误差）；组件卸载清除定时器（快速离开不计）。
-
-### 4.3 页面接线 [src/pages/client/ArticleDetail/index.tsx](../web/src/pages/client/ArticleDetail/index.tsx)
-
-```tsx
-// 文章阅读量上报（详情加载完成且 id 与当前路由一致才计数）
-useArticleViewReport(articleId as string, String(articleDatail?.id) === articleId);
-```
-
-`ready` 条件用"接口返回的文章 id === 路由 id"双重校验，避免详情数据未就绪或路由切换过渡期误计。
-
-## 5. 已知边界与 TODO
-
-| 项 | 说明 | 优先级 |
-|---|---|---|
-| 防刷 | 匿名接口可被脚本刷量；TODO：服务端按 IP/UA 限流或上报签名 | P1 |
-| 去重粒度 | sessionStorage 为同标签页粒度，跨标签页/重开会重复计数；跨设备天然无法去重 | P2（MVP 容忍） |
-| 失败重试 | 上报失败不重试；网络抖动场景会漏计 | P2（MVP 容忍） |
-| 测试 | serve 无测试框架；web 无测试框架，本 feature 未覆盖单测 | P2 |
-| 活跃阅读判定 | 目前仅"停留 3s"判定，未做滚动深度/可见性检测 | P3 |
-
-## 6. 验证方式
-
-- `serve/`：无 lint/test，`node --check` 语法校验 + 手动 curl `POST /article/:id/view` 观察返回与 DB `view_count` 变化。
-- `web/`：`npm run lint` + `npm run build`；手动验证：打开文章详情停留 >3s 后 Network 出现 `view` 请求、同会话二次进入不再请求、停留 <3s 离开无请求。
+- **后端质量与单测**：`cd serve && npm run check && npm test`（覆盖 `SnowflakeIdPipe`、限流与错误码契约）。
+- **前端质量与单测**：`cd web && npm run check && npm test`（Vitest 覆盖 Hook 与 HTTP 取消器策略）。

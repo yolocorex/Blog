@@ -234,7 +234,7 @@ const SuperAdminSection = ({ overview, superAdmin, range }: SuperAdminSectionPro
                     systemHealth.dbStatus === 'ok' ? styles.dotOk : styles.dotErr
                   }`}
                 />
-                MySQL 数据库
+                PostgreSQL 数据库
               </span>
               <strong>
                 {systemHealth.dbStatus === 'ok' ? `${systemHealth.dbLatencyMs} ms` : '连接异常'}

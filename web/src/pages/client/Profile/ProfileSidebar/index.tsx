@@ -59,15 +59,20 @@ const ProfileSidebar = ({
 
     const formData = new FormData();
     formData.append('avatar', file);
-    const res = await withLoading(api.userApi.updateAvatar(formData));
-    if (res.data?.accessToken) {
-      setAccessToken(res.data.accessToken);
-    }
+    try {
+      const res = await withLoading(api.userApi.updateAvatar(formData));
+      if (res.data?.accessToken) {
+        setAccessToken(res.data.accessToken);
+      }
 
-    if (res.data?.avatar) {
-      dispatch(updateUser({ avatar: res.data.avatar }));
+      if (res.data?.avatar) {
+        dispatch(updateUser({ avatar: res.data.avatar }));
+      }
+    } catch {
+      // HTTP 拦截器已统一提示错误，此处仅阻止未捕获 Promise 报错
+    } finally {
+      e.target.value = '';
     }
-    e.target.value = '';
   };
 
   return (

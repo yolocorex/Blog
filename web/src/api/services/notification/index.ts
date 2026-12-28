@@ -17,15 +17,18 @@ export interface UnreadSummary {
     like: number;
     dm: number;
     system: number;
+    follow?: number;
+    friendRequest?: number;
+    friendAccepted?: number;
   };
 }
 
 export interface NotificationItem {
   id: EntityId;
-  type: 1 | 2 | 3 | 4 | 5 | 6;
+  type: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
   title: string;
   content: string;
-  targetType: 1 | 2 | 3 | 4;
+  targetType: 1 | 2 | 3 | 4 | 5;
   targetId: EntityId;
   articleId: EntityId | null;
   commentId: EntityId | null;

@@ -13,6 +13,7 @@ import * as apiDocApi from './services/apiDoc';
 import * as notificationApi from './services/notification';
 import * as dmApi from './services/dm';
 import * as announcementApi from './services/announcement';
+import * as friendApi from './services/friend';
 
 export default {
   articleApi,
@@ -29,5 +30,6 @@ export default {
   apiDocApi,
   notificationApi,
   dmApi,
-  announcementApi
+  announcementApi,
+  friendApi
 };

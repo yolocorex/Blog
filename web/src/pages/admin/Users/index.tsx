@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  App,
   Avatar,
   Button,
   DatePicker,
@@ -15,8 +16,7 @@ import {
   Space,
   Table,
   Tag,
-  Tooltip,
-  message
+  Tooltip
 } from 'antd';
 import {
   CheckCircleOutlined,
@@ -104,6 +104,7 @@ const DEFAULT_ROLE_OPTIONS = [
 const HTTP_URL_REGEX = /^https?:\/\/.+/i;
 
 const Users = () => {
+  const { modal, message } = App.useApp();
   const searchFormRef = useRef<DynamicFormRef<SearchFormValues>>(null);
   const { isMobile } = useResponsive();
   const [roleOptions, setRoleOptions] =
@@ -225,7 +226,7 @@ const Users = () => {
       message.success(res.message);
       reload();
     },
-    [reload]
+    [message, reload]
   );
 
   const openLockModal = useCallback(
@@ -272,11 +273,11 @@ const Users = () => {
     } finally {
       setLockSaving(false);
     }
-  }, [lockTarget, lockForm, reload]);
+  }, [lockTarget, lockForm, message, reload]);
 
   const handleUnlock = useCallback(
     (record: DataType) => {
-      Modal.confirm({
+      modal.confirm({
         title: `解除账号锁定 - ${record.username}`,
         content: '解除锁定后将同步清空防暴力破解失败计数，该用户可立即重新登录。确定继续吗？',
         okText: '确认解锁',
@@ -288,7 +289,7 @@ const Users = () => {
         }
       });
     },
-    [reload]
+    [modal, message, reload]
   );
 
   const openEditProfile = useCallback(
@@ -380,7 +381,7 @@ const Users = () => {
       message.success(res.message || '已解除禁言');
       reload();
     },
-    [reload]
+    [message, reload]
   );
 
   const confirmOperateUsers = useCallback(
@@ -388,7 +389,7 @@ const Users = () => {
       const targetIds = ids ?? selectedIds;
       if (!targetIds.length) return;
 
-      Modal.confirm({
+      modal.confirm({
         title: '系统提示',
         content: type === 'delete' ? '您确定要删除该用户吗?' : '您确定要恢复该用户吗?',
         okText: '确认',
@@ -402,7 +403,7 @@ const Users = () => {
         }
       });
     },
-    [selectedIds, clearSelection, reload]
+    [modal, message, selectedIds, clearSelection, reload]
   );
 
   const columns = useMemo<TableColumnsType<DataType>>(

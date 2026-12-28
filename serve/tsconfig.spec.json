@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "./.temp/test-dist",
+    "noEmit": false,
+    "declaration": false,
+    "incremental": true,
+    "tsBuildInfoFile": "./.temp/test-dist/tsconfig.spec.tsbuildinfo"
+  },
+  "include": ["src/**/*.ts", "tests/**/*.ts"],
+  "exclude": ["node_modules", "dist", ".temp", "scripts"]
+}

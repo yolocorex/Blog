@@ -4,7 +4,7 @@
 
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Spin, Checkbox, Button, Select, Empty, Modal, message } from 'antd';
+import { App, Spin, Checkbox, Button, Select, Empty } from 'antd';
 import { CloseCircleOutlined, CompassOutlined, StarOutlined } from '@ant-design/icons';
 import { useLocalLoading } from '@/hooks/useLocalLoading';
 import { useArticleInfiniteList } from '@/hooks/useArticleInfiniteList';
@@ -14,6 +14,7 @@ import api from '@/api';
 import styles from './index.module.scss';
 
 const Favorites = () => {
+  const { modal, message } = App.useApp();
   const navigate = useNavigate();
   const [loading, withLoading] = useLocalLoading();
 
@@ -71,7 +72,7 @@ const Favorites = () => {
   };
 
   const batchCancel = () => {
-    Modal.confirm({
+    modal.confirm({
       title: '系统提示',
       content: `确认取消收藏选中的 ${selectedIds.length} 篇文章吗？`,
       okText: '确认',

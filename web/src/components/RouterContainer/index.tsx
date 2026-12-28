@@ -5,7 +5,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo, memo } from 'react';
 import axios from 'axios';
 import { RouterProvider, createBrowserRouter } from 'react-router-dom';
-import { ConfigProvider, Spin, Result, Button, message } from 'antd';
+import { App, ConfigProvider, Spin, Result, Button, message } from 'antd';
 import locale from 'antd/locale/zh_CN';
 import dayjs from 'dayjs';
 import 'dayjs/locale/zh-cn';
@@ -136,16 +136,7 @@ const RouterContainer = () => {
   if (loading) {
     return (
       <ConfigProvider locale={locale} theme={antdTheme}>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            minHeight: '100vh'
-          }}
-        >
-          <Spin size="large" tip="正在加载应用..." />
-        </div>
+        <Spin size="large" tip="正在加载应用..." fullscreen />
       </ConfigProvider>
     );
   }
@@ -186,9 +177,11 @@ const RouterContainer = () => {
 
   return (
     <ConfigProvider locale={locale} theme={antdTheme}>
-      <Spin spinning={globalLoading}>
-        <RouterProvider router={router} />
-      </Spin>
+      <App>
+        <Spin spinning={globalLoading}>
+          <RouterProvider router={router} />
+        </Spin>
+      </App>
     </ConfigProvider>
   );
 };

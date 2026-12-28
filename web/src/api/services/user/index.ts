@@ -88,6 +88,7 @@ export const updateAvatar = (params: UpdateAvatar['Request']) =>
   http.post<UpdateAvatar['Response']>({
     url: '/users/me/avatar',
     params,
+    config: { timeout: 30000 },
     customizeOpt: { autoCancelRequests: false }
   });
 

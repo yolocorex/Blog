@@ -7,9 +7,11 @@ import { useNavigate } from 'react-router-dom';
 import { Avatar, Button, Popover, Spin, message } from 'antd';
 import {
   CheckOutlined,
+  ClockCircleOutlined,
   GithubOutlined,
   MailOutlined,
   PlusOutlined,
+  UserAddOutlined,
   UserOutlined
 } from '@ant-design/icons';
 import GiteeIcon from '@/components/Icons/GiteeIcon';
@@ -26,6 +28,30 @@ interface UserProfilePopoverProps {
 const cardCache = new Map<string, { data: UserPublicCard; fetchedAt: number }>();
 const CACHE_TTL_MS = 30000;
 
+function buildViewerScopedCacheKey(
+  viewerUserId: EntityId | null | undefined,
+  targetUserId: EntityId
+): string {
+  const viewerScope = viewerUserId ? String(viewerUserId) : 'guest';
+  return `${viewerScope}:${String(targetUserId)}`;
+}
+
+/**
+ * 主动失效用户公开资料卡内存缓存（传 targetUserId 时精准清除目标用户，缺省时清空全部）
+ */
+export function invalidateUserCardCache(targetUserId?: EntityId): void {
+  if (!targetUserId) {
+    cardCache.clear();
+    return;
+  }
+  const suffix = `:${String(targetUserId)}`;
+  for (const key of Array.from(cardCache.keys())) {
+    if (key.endsWith(suffix)) {
+      cardCache.delete(key);
+    }
+  }
+}
+
 const UserProfilePopover = ({ userId, children }: UserProfilePopoverProps) => {
   const navigate = useNavigate();
   const { userId: currentUserId } = useAppSelector((state) => state.userInfo);
@@ -34,24 +60,31 @@ const UserProfilePopover = ({ userId, children }: UserProfilePopoverProps) => {
   const [loading, setLoading] = useState(false);
   const [card, setCard] = useState<UserPublicCard | null>(null);
   const [followLoading, setFollowLoading] = useState(false);
+  const [friendLoading, setFriendLoading] = useState(false);
 
-  const loadCard = useCallback(async (uid: string) => {
-    const cached = cardCache.get(uid);
-    if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
-      setCard(cached.data);
-      return;
-    }
-    setLoading(true);
-    try {
-      const res = await api.userApi.getUserCard(uid);
-      if (res.data) {
-        cardCache.set(uid, { data: res.data, fetchedAt: Date.now() });
-        setCard(res.data);
+  const loadCard = useCallback(
+    async (uid: string) => {
+      const cacheKey = buildViewerScopedCacheKey(currentUserId, uid);
+      const cached = cardCache.get(cacheKey);
+      if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
+        setCard(cached.data);
+        return;
       }
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+      setLoading(true);
+      try {
+        const res = await api.userApi.getUserCard(uid);
+        if (res.data) {
+          cardCache.set(cacheKey, { data: res.data, fetchedAt: Date.now() });
+          setCard(res.data);
+        }
+      } catch {
+        // 请求失败已由全局 HTTP 拦截器提示
+      } finally {
+        setLoading(false);
+      }
+    },
+    [currentUserId]
+  );
 
   if (!userId) {
     return <>{children}</>;
@@ -84,9 +117,14 @@ const UserProfilePopover = ({ userId, children }: UserProfilePopoverProps) => {
         isFollowing: res.data.isFollowing,
         followerCount: res.data.followerCount
       };
-      cardCache.set(uid, { data: nextCard, fetchedAt: Date.now() });
+      cardCache.set(buildViewerScopedCacheKey(currentUserId, uid), {
+        data: nextCard,
+        fetchedAt: Date.now()
+      });
       setCard(nextCard);
       message.success(res.message);
+    } catch {
+      // 错误提示已由全局 HTTP 响应拦截器处理
     } finally {
       setFollowLoading(false);
     }
@@ -99,6 +137,53 @@ const UserProfilePopover = ({ userId, children }: UserProfilePopoverProps) => {
       return;
     }
     navigate(`/notify?tab=dm&peerId=${encodeURIComponent(uid)}`);
+  };
+
+  const handleFriendAction = async () => {
+    if (!currentUserId) {
+      setOpen(false);
+      document.getElementById('auth-button')?.click();
+      return;
+    }
+    if (!card || friendLoading) return;
+    const rel = card.friendRelation || 'none';
+    if (rel === 'friend') {
+      setOpen(false);
+      navigate('/notify?tab=friends&sub=friends');
+      return;
+    }
+    if (rel === 'pending_sent') return;
+
+    setFriendLoading(true);
+    try {
+      const cacheKey = buildViewerScopedCacheKey(currentUserId, uid);
+      if (rel === 'pending_received' && card.pendingRequestId) {
+        await api.friendApi.acceptFriendRequest(card.pendingRequestId);
+        const nextCard: UserPublicCard = {
+          ...card,
+          friendRelation: 'friend',
+          pendingRequestId: null
+        };
+        cardCache.set(cacheKey, { data: nextCard, fetchedAt: Date.now() });
+        setCard(nextCard);
+        message.success('已同意好友申请');
+      } else {
+        const res = await api.friendApi.sendFriendRequest(uid, '');
+        const nextRel = res.data.autoAccepted ? 'friend' : 'pending_sent';
+        const nextCard: UserPublicCard = {
+          ...card,
+          friendRelation: nextRel,
+          pendingRequestId: res.data.autoAccepted ? null : res.data.id
+        };
+        cardCache.set(cacheKey, { data: nextCard, fetchedAt: Date.now() });
+        setCard(nextCard);
+        message.success(res.data.autoAccepted ? '已自动成为好友' : '好友申请已发送');
+      }
+    } catch {
+      // 错误提示已由全局 HTTP 响应拦截器处理
+    } finally {
+      setFriendLoading(false);
+    }
   };
 
   const popoverBody = (
@@ -194,19 +279,47 @@ const UserProfilePopover = ({ userId, children }: UserProfilePopoverProps) => {
             )}
 
             {!isSelf && (
-              <div style={{ display: 'flex', gap: 8 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <Button
+                    block
+                    size="small"
+                    type={card.isFollowing ? 'default' : 'primary'}
+                    icon={card.isFollowing ? <CheckOutlined /> : <PlusOutlined />}
+                    loading={followLoading}
+                    onClick={() => void handleToggleFollow()}
+                  >
+                    {card.isFollowing ? '已关注' : '关注'}
+                  </Button>
+                  <Button block size="small" icon={<MailOutlined />} onClick={handleDm}>
+                    私信
+                  </Button>
+                </div>
                 <Button
                   block
                   size="small"
-                  type={card.isFollowing ? 'default' : 'primary'}
-                  icon={card.isFollowing ? <CheckOutlined /> : <PlusOutlined />}
-                  loading={followLoading}
-                  onClick={() => void handleToggleFollow()}
+                  disabled={card.friendRelation === 'pending_sent'}
+                  type={card.friendRelation === 'pending_received' ? 'primary' : 'default'}
+                  icon={
+                    card.friendRelation === 'friend' ||
+                    card.friendRelation === 'pending_received' ? (
+                      <CheckOutlined />
+                    ) : card.friendRelation === 'pending_sent' ? (
+                      <ClockCircleOutlined />
+                    ) : (
+                      <UserAddOutlined />
+                    )
+                  }
+                  loading={friendLoading}
+                  onClick={() => void handleFriendAction()}
                 >
-                  {card.isFollowing ? '已关注' : '关注'}
-                </Button>
-                <Button block size="small" icon={<MailOutlined />} onClick={handleDm}>
-                  私信
+                  {card.friendRelation === 'friend'
+                    ? '已是好友'
+                    : card.friendRelation === 'pending_sent'
+                      ? '等待好友确认'
+                      : card.friendRelation === 'pending_received'
+                        ? '同意好友申请'
+                        : '加好友'}
                 </Button>
               </div>
             )}

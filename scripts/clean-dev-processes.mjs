@@ -37,15 +37,15 @@ const SYSTEM_PIDS = new Set([0, 1, 4]);
 
 /** 开发进程命令识别特征（命中其一才允许纳入清理候选） */
 const DEV_PROCESS_PATTERN =
-  /(?:^|[\s/\\"])(?:node|node\.exe|nodemon|vite|esbuild|esbuild\.exe|cross-env|npm|npm\.cmd|pnpm|yarn|sh|cmd\.exe)(?:[\s"']|$)/i;
+  /(?:^|[\s/\\"])(?:node|node\.exe|tsx|nest|vite|esbuild|esbuild\.exe|cross-env|npm|npm\.cmd|pnpm|yarn|sh|cmd\.exe)(?:[\s"']|$)/i;
 
 /** 可作为外层包装进程连带清理的命令特征（严禁包含 zsh/bash/终端/IDE） */
 const WRAPPER_PROCESS_PATTERN =
-  /(?:nodemon|cross-env|npm\s+run\s+(?:dev|start)|sh\s+-c\s+\.?\/?start\.sh|cmd\.exe\s+\/c\s+npm)/i;
+  /(?:nest(?:\.js)?["']?\s+start|tsx\s+watch|cross-env|npm\s+run\s+(?:dev|start(?::debug)?)|cmd\.exe\s+\/c\s+npm)/i;
 
 /** 显式保护的非开发程序特征（双重保险，避免误杀基础服务或编辑器） */
 const NEVER_KILL_PATTERN =
-  /(?:mysqld|redis-server|postgres|nginx|mongod|docker|containerd|chrome|safari|firefox|electron|code helper|antigravity|zsh|bash|fish|login|sshd|launchd|systemd|explorer\.exe|svchost\.exe)/i;
+  /(?:postgres|postmaster|redis-server|nginx|mongod|docker|containerd|chrome|safari|firefox|electron|code helper|antigravity|zsh|bash|fish|login|sshd|launchd|systemd|explorer\.exe|svchost\.exe)/i;
 
 /**
  * 规范化路径用于跨平台安全包含比较（统一正斜杠并忽略大小写）
@@ -288,7 +288,7 @@ export function isWrapperProcessCommand(command) {
 }
 
 /**
- * 判断进程是否归属当前仓库（支持向上追溯包装父进程，兼容 node ./src/main.js 相对启动）
+ * 判断进程是否归属当前仓库（支持向上追溯包装父进程，兼容 node ./dist/main 相对路径启动）
  *
  * @param {number} pid 目标 PID
  * @param {Map<number, { pid: number, ppid: number, stat: string, command: string }>} procMap 进程快照
@@ -350,7 +350,7 @@ export function collectProtectedPids(selfPid, procMap) {
 }
 
 /**
- * 向上收集需要连带清理的包装父进程（按父 -> 子顺序排列，防止 nodemon 自动重启）
+ * 向上收集需要连带清理的包装父进程（按父 -> 子顺序排列，防止 nest --watch 自动重启）
  *
  * @param {number} listenerPid 监听端口的子进程 PID
  * @param {Map<number, { pid: number, ppid: number, stat: string, command: string }>} procMap 进程快照
@@ -381,7 +381,7 @@ function collectWrapperChain(
     hops += 1;
   }
 
-  // 先杀父包装，再杀子进程，防止 nodemon/npm 复活
+  // 先杀父包装，再杀子进程，防止 nest --watch / npm 守护复活
   return [...chain.reverse(), listenerPid];
 }
 

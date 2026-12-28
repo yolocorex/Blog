@@ -26,7 +26,7 @@ import {
   BgColorsOutlined
 } from '@ant-design/icons';
 import type { MenuProps } from 'antd';
-import { Layout, Menu, Popover, Avatar, Divider, Modal, Button, Breadcrumb, message } from 'antd';
+import { App, Layout, Menu, Popover, Avatar, Divider, Button, Breadcrumb } from 'antd';
 import { Outlet, useNavigate, Link, useLocation } from 'react-router-dom';
 import { useAutoCancelRequests } from '@/api/http';
 import '@/assets/styles/admin.scss';
@@ -97,6 +97,7 @@ const { Header, Sider, Content } = Layout;
 
 const AdminLayout = () => {
   useAutoCancelRequests();
+  const { modal, message } = App.useApp();
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const location = useLocation();
@@ -308,7 +309,7 @@ const AdminLayout = () => {
     if (key === 'client') {
       navigate('/');
     } else if (key === 'logout') {
-      const modal = Modal.confirm({
+      const confirmModal = modal.confirm({
         title: '系统提示',
         content: '您确定要退出当前账号吗？',
         okText: '确认',
@@ -325,7 +326,7 @@ const AdminLayout = () => {
               message.success('已安全退出登录');
             }
           } finally {
-            modal.destroy();
+            confirmModal.destroy();
             navigate('/', { replace: true });
             clearAuthSession(dispatch, { broadcast: true });
           }

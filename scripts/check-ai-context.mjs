@@ -46,6 +46,13 @@ const REQUIRED_FILES = [
   "web/.agents/skills/add-rtk-slice/SKILL.md",
   "serve/.agents/skills/add-api-endpoint/SKILL.md",
   "serve/.agents/skills/add-db-migration/SKILL.md",
+  "README.md",
+  "serve/README.md",
+  "web/README.md",
+  "docs/project-onboarding.md",
+  "docs/backend-coding-standards.md",
+  "docs/api-reference.md",
+  "docs/features/article-view-count.md",
 ];
 
 /** 体积预算（最大行数） */
@@ -82,7 +89,7 @@ const SECRET_PATTERNS = [
   {
     label: "Hardcoded Secret Assignment",
     regex:
-      /\b(?:DB_PASSWORD|MYSQL_PWD|REDIS_PASSWORD|JWT_SECRET|GITHUB_TOKEN|MAIL_PASS)\s*=\s*["']?(?!your_|replace_with_|example|<|\$\{|""|''|\s*$)[^\s"'`#]{8,}/i,
+      /\b(?:DB_PASSWORD|PG_PASSWORD|REDIS_PASSWORD|JWT_SECRET|GITHUB_TOKEN|MAIL_PASS)\s*=\s*["']?(?!your_|replace_with_|example|<|\$\{|""|''|\s*$)[^\s"'`#]{8,}/i,
   },
 ];
 
@@ -123,6 +130,22 @@ const STALE_FACT_PATTERNS = [
   {
     label: "过期样式路径 themes.scss",
     regex: /\bthemes\.scss\b/,
+  },
+  {
+    label: "已淘汰旧后端依赖 koa-router / koa-body / mysql2",
+    regex: /\b(?:koa-router|koa-body|mysql2)\b/i,
+  },
+  {
+    label: "已删除旧后端 JS 入口或脚本路径 (serve/scripts/db.js | serve/src/main.js)",
+    regex: /\bserve\/(?:scripts\/db|src\/main)\.js\b/,
+  },
+  {
+    label: "已物理移除的旧版数据库目录与文案 (legacy-mysql | sql/blog | MySQL 数据库 | nodemon)",
+    regex: /(?:legacy-mysql|sql\/blog|MySQL\s*数据库|\bnodemon\b)/,
+  },
+  {
+    label: "禁止使用丢失装饰器元数据的 tsx watch 启动 NestJS main.ts",
+    regex: /\btsx\s+watch\s+\.?\/?src\/main\.ts\b/,
   },
 ];
 

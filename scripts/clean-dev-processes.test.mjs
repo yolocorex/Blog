@@ -38,9 +38,9 @@ describe("clean-dev-processes: CLI & parsing", () => {
 
   it("parses POSIX ps snapshot including spaces and stopped states", () => {
     const stdout = [
-      " 3570  3541 T    sh -c ./start.sh",
-      " 3577  3570 T    node /Users/dev/Blog/serve/node_modules/.bin/nodemon ./src/main.js",
-      "67639  3577 T    /usr/local/bin/node ./src/main.js",
+      " 3570  3541 T    npm run dev",
+      " 3577  3570 T    node /Users/dev/Blog/serve/node_modules/@nestjs/cli/bin/nest.js start --watch",
+      "67639  3577 T    /usr/local/bin/node /Users/dev/Blog/serve/dist/main",
       " 3192  3167 S+   node /Users/dev/vue3_template_dev/node_modules/.bin/vite --mode dev",
     ].join("\n");
 
@@ -74,7 +74,7 @@ describe("clean-dev-processes: CLI & parsing", () => {
       ProcessId: 4321,
       ParentProcessId: 1000,
       Name: "node.exe",
-      CommandLine: `"C:\\Program Files\\nodejs\\node.exe" ${WIN_ROOT}\\serve\\src\\main.js`,
+      CommandLine: `"C:\\Program Files\\nodejs\\node.exe" ${WIN_ROOT}\\serve\\dist\\main.js`,
     });
     const singleMap = normalizeWinProcessList(single);
     assert.equal(singleMap.size, 1);
@@ -98,11 +98,11 @@ describe("clean-dev-processes: CLI & parsing", () => {
   });
 
   it("blocks non-dev commands from being classified as killable", () => {
-    assert.equal(isDevProcessCommand("mysqld --basedir=/opt/homebrew"), false);
+    assert.equal(isDevProcessCommand("postgres -D /opt/homebrew/var/postgresql@16"), false);
     assert.equal(isDevProcessCommand("redis-server *:6379"), false);
     assert.equal(isDevProcessCommand("/bin/zsh -l"), false);
     assert.equal(
-      isDevProcessCommand("/usr/local/bin/node ./src/main.js"),
+      isDevProcessCommand("/usr/local/bin/node ./dist/main.js"),
       true,
     );
   });
@@ -113,9 +113,9 @@ describe("clean-dev-processes: safety decision engine", () => {
     const procMap = parsePsSnapshot(
       [
         "95111     1 S    /bin/zsh",
-        " 3570 95111 T    sh -c ./start.sh",
-        " 3577  3570 T    node /Users/dev/Blog/serve/node_modules/.bin/nodemon ./src/main.js",
-        "67639  3577 T    /usr/local/bin/node ./src/main.js",
+        " 3570 95111 T    npm run dev",
+        " 3577  3570 T    node /Users/dev/Blog/serve/node_modules/@nestjs/cli/bin/nest.js start --watch",
+        "67639  3577 T    /usr/local/bin/node ./dist/main",
         "99999 95111 S+   node /Users/dev/Blog/scripts/clean-dev-processes.mjs --target serve",
       ].join("\n"),
     );
@@ -176,8 +176,8 @@ describe("clean-dev-processes: safety decision engine", () => {
   it("handles active own-repo backend by health status and --force-own flag", () => {
     const procMap = parsePsSnapshot(
       [
-        "15504 15503 S+   node /Users/dev/Blog/serve/node_modules/.bin/nodemon ./src/main.js",
-        "15599 15504 S+   /usr/local/bin/node ./src/main.js",
+        "15504 15503 S+   node /Users/dev/Blog/serve/node_modules/@nestjs/cli/bin/nest.js start --watch",
+        "15599 15504 S+   /usr/local/bin/node ./dist/main",
         "99999 88888 S+   node /Users/dev/Blog/scripts/clean-dev-processes.mjs",
       ].join("\n"),
     );
@@ -231,7 +231,7 @@ describe("clean-dev-processes: safety decision engine", () => {
   it("refuses to kill non-dev processes and self ancestor chain", () => {
     const procMap = parsePsSnapshot(
       [
-        " 1000     1 S    /opt/homebrew/bin/mysqld",
+        " 1000     1 S    /opt/homebrew/opt/postgresql@16/bin/postgres",
         " 2000     1 S    /bin/zsh",
         " 3000  2000 S    node /Users/dev/Blog/scripts/clean-dev-processes.mjs",
       ].join("\n"),

@@ -8,7 +8,7 @@
  */
 
 import { memo, useState, useRef, useEffect, useCallback } from 'react';
-import { Button, Modal, message } from 'antd';
+import { App, Button } from 'antd';
 import BaseForm from '@/components/DynamicForm/BaseForm';
 import type { BaseFormItem, DynamicFormRef } from '@/components/DynamicForm/types';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
@@ -23,6 +23,7 @@ interface ArticleBuilderProp {
 }
 
 const ArticleBuilder = ({ rowData, isEdit, cancel }: ArticleBuilderProp) => {
+  const { modal, message } = App.useApp();
   const { categoryRoutes } = useAppSelector((state) => state.navigation);
   const { content: draftContent } = useAppSelector((state) => state.draft);
   const dispatch = useAppDispatch();
@@ -113,7 +114,7 @@ const ArticleBuilder = ({ rowData, isEdit, cancel }: ArticleBuilderProp) => {
   useEffect(() => {
     if (!isEdit && draftContent.trim().length > 0 && !draftPromptedRef.current) {
       draftPromptedRef.current = true;
-      Modal.confirm({
+      modal.confirm({
         title: '系统提示',
         content: '您有未发布的草稿，是否继续编辑？',
         okText: '是',
@@ -132,7 +133,7 @@ const ArticleBuilder = ({ rowData, isEdit, cancel }: ArticleBuilderProp) => {
         onCancel() {}
       });
     }
-  }, [isEdit, draftContent, dispatch]);
+  }, [modal, isEdit, draftContent, dispatch]);
 
   /**
    * @description: 表单提交事件

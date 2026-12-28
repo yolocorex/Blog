@@ -27,7 +27,7 @@ DEV_PROXY_TARGET=http://localhost:8090
 | `npm run check` | 全量静态门禁：ESLint + TypeScript + Stylelint + Prettier（0 error / 0 warning） |
 | `npm run build` / `build:test` / `build:pre` | 静态门禁通过后执行生产/测试/预发构建 |
 | `npm run preview` | 本地预览 `dist/` 构建产物 |
-| `npm test` | 运行 Vitest 单元测试（`src/__tests__/`） |
+| `npm test` | 运行 Vitest 单元测试（`src/__tests__/`，当前 **39/39 通过**） |
 | `npm run lint:fix` / `lint:style:fix` / `format` | 自动修复代码与样式格式 |
 
 ## 核心架构特性
@@ -35,6 +35,8 @@ DEV_PROXY_TARGET=http://localhost:8090
 - **零 Storage 双 Token 认证**：AccessToken 仅驻留内存闭包（`src/api/http/tokenStore.ts`），刷新依赖 `HttpOnly` Cookie + `POST /api/v1/auth/refresh` Single-Flight 合并刷新，跨标签页通过 `BroadcastChannel` 同步状态。
 - **按需裁剪与懒加载**：首屏预加载 JS 约 `0.98 MB`（Gzip `~323 KB`）；`MarkdownEditor` 路由级懒加载；`EChart` 基于 `echarts/core` 按需注册；`hljs.ts` 按需注册 18 门高频代码语言。
 - **独立主题引擎与暗色模式**：`src/theme/` 统一收口防 FOUC 内联脚本、三态 `light/dark/system`、历史 `{ isDark }` 迁移、跨标签 `storage` 同步、`480ms` View Transition 与 Ant Design 5 / MarkdownEditor / EChart 联动，配套 `<ThemeSwitcher />` 组件与 PC/平板/移动 3 档响应式适配。
+- **统一站内信与通讯录中心（`/notify`）**：采用「前端壳层合一、后端领域解耦」策略，聚合互动通知（含好友申请/通过）、实时私聊（`DmPane`，**支持非好友自由私信**并展示关系徽章与一键加好友入口）、双向好友管理（`FriendsPane`，含备注名/收发申请/搜索添加，旧路由 `/friends` 自动重定向）与系统公告。
+- **动态主题与交互规范**：`RouterContainer` 在 `<ConfigProvider>` 内挂载 Antd v5 `<App>`，全站确认框与提示统一经 `App.useApp()` 消费浅/暗主题与强调色（零静态 `Modal.confirm`）；`UserProfilePopover` 资料卡内存缓存按 `${viewerId}:${targetId}` 作用域隔离并支持变更主动失效。
 - **后台通用范式与审计日志页**：`useAdminTable` + `useCrudModal` 统一收口分页、筛选、并发加载状态与增删改弹窗逻辑；内置超管专属 `OperationLogs` 操作审计日志查询/详情抽屉/归档清理页面。
 
 ## 目录结构

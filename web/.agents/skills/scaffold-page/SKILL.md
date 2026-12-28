@@ -19,7 +19,7 @@ description: 在前端 web/src/pages/ 下新建前台阅读页或后台管理 CR
 1. 在 `web/src/router/index.tsx` 的 `componentMap` 注册懒加载组件；
 2. 若需类型扩展，更新相关路由/菜单类型声明（如 `common.d.ts`）；
 3. 若为后台菜单页，确认图标在 `web/src/layout/admin/index.tsx` 的图标映射表中存在；
-4. 若新增固定系统路由（非分类联动路由），同步维护 `sql/blog/routes.sql`（幂等 `INSERT IGNORE` + 正确 `role` 等级与 `category_id`）及后端迁移脚本。
+4. 若新增固定系统路由（非分类联动路由），同步维护 `sql/postgres/routes.sql`（幂等 `ON CONFLICT DO NOTHING` + 正确 `role` 等级与 `category_id`）及后端迁移脚本。
 
 > 说明：当前 `transformRoutes` 已重构为**无副作用纯函数**，且 `fetchAppInit` 已具备异常兜底与重试逻辑；直接按纯映射方式扩展 `componentMap` 即可。
 

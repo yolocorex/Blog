@@ -165,6 +165,8 @@ httpInstance.interceptors.response.use(
       const serverMsg = axiosError.response?.data?.message;
       const tip = serverMsg || httpExceptionCode[status] || `请求错误(${status})`;
       message.error(tip);
+    } else if (axiosError.code === 'ECONNABORTED' || axiosError.message?.includes('timeout')) {
+      message.error('请求超时，请检查网络或稍后重试');
     } else {
       message.error(axiosError.message || '请求错误');
     }

@@ -1,17 +1,16 @@
 ---
-description: 后端 Node.js 24 + Koa 2 + Sequelize 6 + Redis 5 开发规则
+description: 后端 NestJS 11 + TypeScript 5.8 + TypeORM + PostgreSQL 16 + Redis 5 开发规则
 globs: serve/**/*
 alwaysApply: false
 ---
 
 # 后端开发规范（serve/）
 
-详细规范见 [serve/AGENTS.md](../../serve/AGENTS.md) 与 [docs/ai/ARCHITECTURE_DECISIONS.md](../../docs/ai/ARCHITECTURE_DECISIONS.md)。
+详细规范见 [docs/backend-coding-standards.md](../../docs/backend-coding-standards.md) 与 [serve/AGENTS.md](../../serve/AGENTS.md)。
 
-- **分层**：`router`（`.router.js`）→ `middleware` → `controller` → `service` → `model`；参数校验在 `validators/`（Joi），上传接口中 `uploadMiddleware` 须先于 `joiValidate`。
-- **错误处理**：仅使用 `AppError` 12 个正交语义工厂（`serve/src/constant/err.type.js`），严禁新增零散 5 位 CRUD 码或泛化 `catch` 吞堆栈。
-- **操作审计**：关键写操作与认证路由挂载 `auditLog({ module, action, description, targetType })` AOP 中间件（脱敏、截断、Fail-Open 异步写 `operation_logs`）。
-- **连接与探针**：`redis@5` 必须使用结构化配置对象（禁拼接 URL 密码）；Pub/Sub 按需建立；`/health` 不查库，`/ready` 并行带超时探测 MySQL + Redis。
-- **跨端同步**：修改路径、入参、响应字段或错误码时，同步更新 `web/src/api/services/<domain>/` 与 [docs/api-reference.md](../../docs/api-reference.md)。
-- **门禁**：`cd serve && npm run check`（0/0）、`npm test`（`node:test`）。
+- **单向分层**：`Controller` → `Service` → `TypeORM Repository / Infra`；Controller 禁导 `typeorm` 或 `database/entities`；跨模块通知/WS 解耦统一走 `DomainEventBus`（零 `forwardRef`）。
+- **类型与 DI 纪律**：TypeScript `~5.8.3` 严格模式，禁裸 `any`、禁 `console.*`（用 `AppLoggerService`）；纯类型用 `import type`，但 DI 构造器注入类与 DTO 参数类**必须保留值导入**。
+- **默认安全与错误处理**：全局 `JwtAuthGuard` 默认拦截（公开挂 `@Public()` / `@OptionalAuth()`）；全局 `ValidationPipe`（`whitelist: true`）防越权污染；仅用 `AppError` 12 个正交语义工厂；写操作挂 `@AuditLog(...)`。
+- **高并发与短事务**：热点只读走 `CacheService.getOrSet`（Single-Flight）；计数增减走 PostgreSQL 原子表达式 `GREATEST(col - 1, 0)`；`runInTransaction` 内严禁执行外部慢网络 I/O。
+- **门禁**：`cd serve && npm run check && npm run build && npm test`（0/0，54/54）。
 - **Skills**：`serve/.agents/skills/{add-api-endpoint,add-db-migration}/SKILL.md`。

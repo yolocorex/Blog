@@ -3,7 +3,7 @@
  */
 
 import { lazy, Suspense } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import type { RouteObject } from 'react-router-dom';
 import { Skeleton } from 'antd';
 import ErrorPage from '@/components/ErrorPage';
@@ -55,6 +55,14 @@ const withLoadingComponent = (component: JSX.Element) => (
 const RequireLogin = ({ children }: { children: JSX.Element }) => {
   const { userId, username } = useAppSelector((state) => state.userInfo);
   return userId || username ? children : <Navigate to="/" replace />;
+};
+
+/** 兼容旧版 /friends?tab=... 地址，自动重定向至统一站内信工作区 */
+const FriendsRedirect = () => {
+  const [searchParams] = useSearchParams();
+  const raw = searchParams.get('tab');
+  const sub = raw === 'received' || raw === 'sent' || raw === 'discover' ? raw : 'friends';
+  return <Navigate to={`/notify?tab=friends&sub=${sub}`} replace />;
 };
 
 /**
@@ -122,6 +130,14 @@ export const createBaseRoutes = (): RouteObject[] => [
       {
         path: 'follows',
         element: <RequireLogin>{withLoadingComponent(<Follows />)}</RequireLogin>
+      },
+      {
+        path: 'friends',
+        element: (
+          <RequireLogin>
+            <FriendsRedirect />
+          </RequireLogin>
+        )
       },
       {
         path: 'notify',

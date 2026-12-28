@@ -30,7 +30,7 @@
   - `tokenStore.ts`：内存闭包持有 AccessToken（**零 Storage 落盘**）。
   - `refresh.ts`：Single-Flight 并发 401 合并刷新与启动静默续期（调用 `POST /auth/refresh`）。
   - `index.ts` / `request.ts` / `cancel.ts` / `cache.ts`：Axios 实例、拦截器、业务码解包、请求去重与路由切换取消（自动清理已完成请求）。
-- `src/api/services/<domain>/`：每域由 `index.ts` + `types.ts` 组成，所有资源 ID 统一使用 `EntityId`（`string`）；当前 `comment/` 保留为空（Phase 7）。
+- `src/api/services/<domain>/`：每域由 `index.ts` + `types.ts` 组成，所有资源 ID 统一使用 `EntityId`（`string`）；另配 `src/api/websocket/` 承接评论、私信、通知与公告实时推送。
 - `src/store/`：仅存会话级全局态（`loading`、`theme`（slice 名 `config`，挂载键 `state.theme`）、`userInfo`、`navigation`、`draft`）；**禁止把服务端列表/详情数据塞进 Redux**。
 - `src/hooks/`：通用 Hook（`useAdminTable`、`useCrudModal`、`useArticleInfiniteList`、`useArticleViewReport`、`useHeaderScroll`、`useIntersectionObserver`、`useLocalLoading`、`useTheme`）。
 - `src/components/`：跨页复用组件（含 `ThemeSwitcher/`、`DynamicForm/`、`EChart/`、`MarkdownEditor/`、`AuthModal/`、`SearchModal/`、`SmartImage/` 等）。
@@ -66,6 +66,6 @@
 - 新建前台/后台页面与路由注册：`web/.agents/skills/scaffold-page/SKILL.md`
 - 新增 Redux Toolkit 全局状态切片：`web/.agents/skills/add-rtk-slice/SKILL.md`
 
-## 待重构边界提示
+## 实时模块与预留说明
 
-- `src/api/websocket/`、`src/api/services/comment/`、`src/pages/client/Notify/`、`src/pages/client/LifeNotes/` 为预留的评论/通知占位模块（归属 Phase 7），勿假设其在线运行，也不要在无关任务中顺手删改。
+- `src/api/websocket/`、`src/api/services/{comment,notification,dm,announcement,role,route,dict,siteSetting,apiDocs}/` 及前台 `Notify`、`Dm` 等社交与 RBAC 模块均已正式上线并与 NestJS 后端全量对接；`src/pages/client/LifeNotes/` 保留为生活随笔占位页。

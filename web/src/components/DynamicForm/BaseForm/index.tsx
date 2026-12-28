@@ -499,11 +499,15 @@ const BaseFormInner = forwardRef(function BaseForm<TValues extends object>(
                       style={{
                         height: '600px',
                         display: 'flex',
+                        flexDirection: 'column',
+                        gap: '12px',
                         alignItems: 'center',
-                        justifyContent: 'center'
+                        justifyContent: 'center',
+                        color: 'var(--yolo-text-secondary)'
                       }}
                     >
-                      <Spin tip="编辑器加载中..." />
+                      <Spin />
+                      <span>编辑器加载中...</span>
                     </div>
                   }
                 >
