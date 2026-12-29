@@ -56,7 +56,7 @@ npm run dev
 
 ### 前端
 
-![Xnip2026-12-28_23-14-43](https://cdn.jsdelivr.net/gh/yolocorex/cloudImg/blog/mdImage/Xnip2026-12-28_23-14-43.png)
+![Xnip2026-12-28_23-14-22](https://cdn.jsdelivr.net/gh/yolocorex/cloudImg/blog/mdImage/Xnip2026-12-28_23-14-22.png)
 
 ### 控制端
 
